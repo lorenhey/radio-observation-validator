@@ -98,5 +98,4 @@ class Observation(BaseModel):
     freq_array_hz: Any = None
     data_array: Any = None # shape (time, freq, pol)
     
-    class Config:
-        arbitrary_types_allowed = True
+    model_config = {"arbitrary_types_allowed": True}
