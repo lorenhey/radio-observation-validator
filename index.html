@@ -3,415 +3,384 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Radio Observation Validator v2.0.0 | Metrología y QA de Radioastronomía</title>
-  <meta name="description" content="Workbench interactivo para validación metrológica de observaciones radioastronómicas, auditoría de metadatos FITS/SDFITS, detección robusta de RFI por MAD y sonificación Web Audio.">
+  <title>radio-observation-validator — Inspector metrológico de radioastronomía</title>
+  <meta name="description" content="Inspector técnico para validar integridad de archivo, metadatos, tiempo, grilla espectral, hardware y RFI en observaciones radioastronómicas single-dish antes del análisis científico.">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="css/style.css">
-
-  <!-- KaTeX for mathematical notation -->
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.css" integrity="sha384-GvrOXuhMATgEsSwCs4smul74iXGOixntILdUW9XmUC6+HX0sLNAK3q71HotJqlAn" crossorigin="anonymous">
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/katex.min.js" integrity="sha384-cpW21h6RZv/phavutF+NWtTlCXcAb9rRg5osPxhUodZHTzJ76P+iotqtvTCT8LGu" crossorigin="anonymous"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.8/dist/contrib/auto-render.min.js" integrity="sha384-+VBxd3r6XgURycqtZ117nYw44OOcIax56Z4dCRWbxyPt0Koah1uHoK0o4+/RRE05" crossorigin="anonymous"></script>
 </head>
 <body>
 
-  <!-- App Header -->
-  <header class="app-header">
-    <div class="header-container">
-      <div class="brand-section">
-        <div class="brand-logo">
-          <svg viewBox="0 0 24 24">
-            <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 17.93c-3.95-.49-7-3.85-7-7.93 0-.62.08-1.21.21-1.79L9 15v1c0 1.1.9 2 2 2v1.93zm6.9-2.54c-.26-.81-1-1.39-1.9-1.39h-1v-3c0-.55-.45-1-1-1H8v-2h2c.55 0 1-.45 1-1V7h2c1.1 0 2-.9 2-2v-.41c2.93 1.19 5 4.06 5 7.41 0 2.08-.8 3.97-2.1 5.39z"/>
-          </svg>
-        </div>
-        <div>
-          <div style="display: flex; align-items: center;">
-            <h1 class="brand-title">Radio Observation Validator</h1>
-            <span class="version-badge">v2.0.0</span>
-          </div>
-          <p class="brand-subtitle">Auditoría Metrológica, Integridad FITS/WCS, Detección MAD RFI & Sonificación</p>
-        </div>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="header-title-block">
+        <h1>radio-observation-validator <span class="header-ver">v2.0.0</span></h1>
+        <p class="header-lead">Inspector técnico y metrológico para observaciones radioastronómicas single-dish</p>
       </div>
       <div class="header-actions">
-        <div id="certBadge" class="status-pill pill-pass">CERTIFICADO</div>
-        <button id="btnExportReport" class="btn-secondary" title="Exportar reporte de auditoría JSON">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Reporte JSON
-        </button>
-        <button id="btnExportCSV" class="btn-primary" title="Exportar espectro CSV">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
-          Espectro CSV
-        </button>
+        <button id="btnExportReport" type="button" class="btn">Exportar manifiesto JSON</button>
+        <button id="btnExportCSV" type="button" class="btn btn-accent">Exportar máscara CSV</button>
       </div>
     </div>
   </header>
 
-  <!-- Main Content Wrapper -->
-  <main class="main-wrapper">
+  <div class="workspace">
 
-    <!-- Top Control Bar -->
-    <section class="control-bar">
-      <div class="control-group">
-        <label for="catalogSelect" class="control-label">Observación / Perfil Benchmark</label>
-        <select id="catalogSelect" class="select-custom">
-          <!-- Populated dynamically via JS -->
-        </select>
-      </div>
+    <aside class="sidebar" aria-label="Controles de observación y estado por capa">
 
-      <div class="control-group">
-        <div class="control-label">
-          <span>Umbral RFI ($\sigma_{\text{robust}}$)</span>
-          <span id="sigmaVal" style="color: var(--accent-sky); font-family: var(--font-mono);">4.0σ</span>
+      <section class="side-block">
+        <h2>Observación</h2>
+        <div class="field">
+          <label for="catalogSelect">Caso de referencia</label>
+          <select id="catalogSelect" class="ctrl"></select>
         </div>
-        <div class="range-slider-wrap">
-          <input type="range" id="sigmaSlider" class="range-slider" min="1.5" max="8.0" step="0.1" value="4.0">
+        <div class="side-inline-actions">
+          <button id="btnResetObs" type="button" class="btn btn-small">Restaurar caso</button>
         </div>
-      </div>
+      </section>
 
-      <div class="control-group">
-        <label class="control-label">Acciones</label>
-        <button id="btnRevalidate" class="btn-secondary" style="width: 100%;">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="23 4 23 10 17 10"></polyline><polyline points="1 20 1 14 7 14"></polyline><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path></svg>
-          Re-auditar
-        </button>
-      </div>
-
-      <div class="control-group">
-        <label class="control-label">Audio Synth</label>
-        <button id="stopAudioBtn" class="btn-secondary" title="Detener reproducción de audio">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12"></rect></svg>
-          Silenciar
-        </button>
-      </div>
-    </section>
-
-    <!-- Observation Info Banner -->
-    <div style="background: rgba(15, 23, 42, 0.6); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 1rem 1.25rem;">
-      <h2 id="obsName" style="font-size: 1.15rem; color: #ffffff; margin-bottom: 0.25rem;">Cargando observación...</h2>
-      <p id="obsDesc" style="font-size: 0.85rem; color: var(--text-muted); line-height: 1.4;"></p>
-    </div>
-
-    <!-- Metrology Metrics Grid -->
-    <section class="metrics-grid">
-      <div class="metric-card">
-        <span class="metric-title">Preparación Científica</span>
-        <span id="metricScore" class="metric-value">100%</span>
-        <span class="metric-sub">Puntuación ponderada de QA</span>
-      </div>
-
-      <div class="metric-card">
-        <span class="metric-title">Hallazgos Críticos</span>
-        <div style="display: flex; gap: 0.75rem; align-items: baseline;">
-          <span id="metricErrors" class="metric-value text-danger">0</span>
-          <span style="font-size: 0.85rem; color: var(--text-muted);">Errores /</span>
-          <span id="metricWarnings" class="metric-value" style="color: var(--accent-amber); font-size: 1.3rem;">0</span>
-          <span style="font-size: 0.85rem; color: var(--text-muted);">Alertas</span>
+      <section class="side-block">
+        <h2>Cargar archivo local</h2>
+        <div class="dropzone" id="fileDropzone">
+          <p class="dropzone-label">Arrastre un CSV, TSV o JSON o elija desde disco:</p>
+          <label for="fileInput" class="btn btn-small file-trigger">Elegir archivo…</label>
+          <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.json" class="sr-only">
+          <p class="field-hint">Procesamiento local en navegador. Para FITS/SDFITS utilice la CLI <code>rov validate</code>.</p>
+          <p id="uploadStatus" class="upload-status" aria-live="polite"></p>
         </div>
-        <span class="metric-sub">Violaciones metrológicas</span>
-      </div>
+      </section>
 
-      <div class="metric-card">
-        <span class="metric-title">Dispersión Robusta ($\sigma_{\text{robust}}$)</span>
-        <span id="metricSigma" class="metric-value">-- K</span>
-        <span class="metric-sub">MAD normalizado ($1.4826 \times \text{MAD}$)</span>
-      </div>
-
-      <div class="metric-card">
-        <span class="metric-title">Kurtosis Espectral ($K$)</span>
-        <span id="metricKurtosis" class="metric-value">--</span>
-        <span class="metric-sub">Exceso no gaussiano ($M_4 / M_2^2 - 3$)</span>
-      </div>
-
-      <div class="metric-card">
-        <span class="metric-title">Ocupación RFI</span>
-        <span id="metricRfiPct" class="metric-value">0.0%</span>
-        <span class="metric-sub">Canales contaminados</span>
-      </div>
-
-      <div class="metric-card">
-        <span class="metric-title">Integridad de Hardware</span>
-        <div style="display: flex; gap: 0.75rem; align-items: baseline;">
-          <span id="metricDeadChannels" class="metric-value" style="font-size: 1.3rem;">0</span>
-          <span style="font-size: 0.85rem; color: var(--text-muted);">Muertos /</span>
-          <span id="metricSatChannels" class="metric-value" style="color: var(--accent-rose); font-size: 1.3rem;">0</span>
-          <span style="font-size: 0.85rem; color: var(--text-muted);">ADC Sat</span>
+      <section class="side-block">
+        <h2>Parámetro de perfil RFI</h2>
+        <div class="field">
+          <div class="label-row">
+            <label for="sigmaSlider">Umbral sobre base local (k·σ<sub>rob</sub>)</label>
+            <output id="sigmaVal" for="sigmaSlider" class="mono-val">4.0 σ</output>
+          </div>
+          <input type="range" id="sigmaSlider" min="2.0" max="8.0" step="0.1" value="4.0" class="range-ctrl">
+          <p class="field-hint">Se evalúa el residuo respecto de mediana móvil local para no marcar líneas astronómicas anchas como RFI.</p>
         </div>
-        <span class="metric-sub">Anomalías de sensor</span>
-      </div>
-    </section>
+      </section>
 
-    <!-- Navigation Tabs -->
-    <nav class="tabs-nav">
-      <button class="tab-btn active" data-tab="tab-spectrum">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline></svg>
-        Espectro y Detección RFI
-      </button>
-      <button class="tab-btn" data-tab="tab-findings">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>
-        Auditoría de Hallazgos
-      </button>
-      <button class="tab-btn" data-tab="tab-metadata">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path><polyline points="14 2 14 8 20 8"></polyline><line x1="16" y1="13" x2="8" y2="13"></line><line x1="16" y1="17" x2="8" y2="17"></line><polyline points="10 9 9 9 8 9"></polyline></svg>
-        Metadatos FITS / WCS
-      </button>
-      <button class="tab-btn" data-tab="tab-sonifier">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"></path></svg>
-        Laboratorio de Sonificación
-      </button>
-      <button class="tab-btn" data-tab="tab-cli">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="4 17 10 11 4 5"></polyline><line x1="12" y1="19" x2="20" y2="19"></line></svg>
-        Terminal ROV Shell
-      </button>
-    </nav>
-
-    <!-- Tab 1: Spectrum & RFI Inspector -->
-    <div id="tab-spectrum" class="tab-pane active">
-      <div class="canvas-wrapper">
-        <canvas id="spectrumCanvas" class="spectrum-canvas"></canvas>
-        <div class="plot-legend">
-          <div class="legend-item">
-            <span class="legend-swatch" style="background: #38bdf8;"></span>
-            <span>Espectro Observado (K)</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch" style="background: #06b6d4; border-top: 1px dashed #06b6d4;"></span>
-            <span>Mediana Robusta</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch" style="background: #ef4444; border-top: 1px dashed #ef4444;"></span>
-            <span>Umbral RFI ($\text{Mediana} + k\sigma_{\text{robust}}$)</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch" style="background: rgba(239, 68, 68, 0.4);"></span>
-            <span>Canales RFI Flagged</span>
-          </div>
-          <div class="legend-item">
-            <span class="legend-swatch" style="background: rgba(100, 116, 139, 0.6);"></span>
-            <span>Canales Muertos / Desconectados</span>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <!-- Tab 2: Findings Audit Table -->
-    <div id="tab-findings" class="tab-pane">
-      <div class="table-container">
-        <div class="table-toolbar">
-          <div class="filter-group">
-            <label for="categoryFilter" class="control-label" style="margin: 0;">Categoría:</label>
-            <select id="categoryFilter" class="select-custom" style="padding: 0.35rem 0.65rem;">
-              <option value="ALL">Todas las categorías</option>
-              <option value="METADATA">METADATA</option>
-              <option value="POINTING">POINTING</option>
-              <option value="TIME">TIME</option>
-              <option value="FREQUENCY">FREQUENCY</option>
-              <option value="RFI">RFI</option>
-              <option value="INSTRUMENT">INSTRUMENT</option>
-            </select>
-
-            <label for="severityFilter" class="control-label" style="margin: 0; margin-left: 0.75rem;">Severidad:</label>
-            <select id="severityFilter" class="select-custom" style="padding: 0.35rem 0.65rem;">
-              <option value="ALL">Todas las severidades</option>
-              <option value="ERROR">ERROR</option>
-              <option value="WARNING">WARNING</option>
-              <option value="INFO">INFO</option>
-            </select>
-          </div>
-        </div>
-
-        <table class="findings-table">
+      <section class="side-block">
+        <h2>Estado por capa</h2>
+        <table class="layer-table">
           <thead>
             <tr>
-              <th style="width: 110px;">Severidad</th>
-              <th style="width: 140px;">Impacto</th>
-              <th style="width: 130px;">Categoría</th>
-              <th>Descripción del Hallazgo</th>
-              <th>Justificación Metrológica / Física</th>
+              <th scope="col">Capa</th>
+              <th scope="col" class="col-status">Estado</th>
             </tr>
           </thead>
-          <tbody id="findingsTableBody">
-            <!-- Populated dynamically via JS -->
-          </tbody>
+          <tbody id="layerMatrixBody"></tbody>
         </table>
-      </div>
-    </div>
+      </section>
 
-    <!-- Tab 3: Metadata FITS / WCS -->
-    <div id="tab-metadata" class="tab-pane">
-      <div class="metadata-layout">
-        <div class="card">
-          <h3 style="font-size: 1rem; color: #ffffff;">Auditoría de Encabezado y Apuntamiento</h3>
-          <p class="text-sm text-muted">Parámetros clave del telescopio, coordenadas astrométricas J2000 y límites de elevación local.</p>
-          
-          <div class="form-grid">
-            <div class="control-group">
-              <label class="control-label">OBS_ID</label>
-              <input type="text" id="metaObsId" class="input-custom" readonly>
-            </div>
-            <div class="control-group">
-              <label class="control-label">Telescopio</label>
-              <input type="text" id="metaTelescope" class="input-custom" readonly>
-            </div>
-            <div class="control-group">
-              <label class="control-label">Receptor</label>
-              <input type="text" id="metaReceiver" class="input-custom" readonly>
-            </div>
-            <div class="control-group">
-              <label class="control-label">Elevación Local (°)</label>
-              <input type="number" id="metaElevation" class="input-custom" step="0.5">
-            </div>
-            <div class="control-group">
-              <label class="control-label">Ascensión Recta (RA °)</label>
-              <input type="number" id="metaRa" class="input-custom" step="0.1" readonly>
-            </div>
-            <div class="control-group">
-              <label class="control-label">Declinación (Dec °)</label>
-              <input type="number" id="metaDec" class="input-custom" step="0.1" readonly>
-            </div>
-            <div class="control-group" style="grid-column: span 2;">
-              <label class="control-label">Tiempo de Integración (s)</label>
-              <input type="number" id="metaIntTime" class="input-custom" step="0.1">
-            </div>
+      <nav class="side-block side-nav" aria-label="Secciones de la hoja de inspección">
+        <h2>Secciones</h2>
+        <ul>
+          <li><a href="#sec-dictamen">1. Dictamen y estadísticas</a></li>
+          <li><a href="#sec-perfil">2. Perfil espectral y tiempo</a></li>
+          <li><a href="#sec-hallazgos">3. Hallazgos de auditoría</a></li>
+          <li><a href="#sec-cabecera">4. Cabecera y manifiesto</a></li>
+          <li><a href="#sec-cli">5. CLI Python y criterios</a></li>
+        </ul>
+      </nav>
+
+    </aside>
+
+    <main class="main-col">
+
+      <!-- 1. Verdict & Metrology Summary -->
+      <section id="sec-dictamen" class="panel">
+        <div class="verdict-head">
+          <div>
+            <h2 id="obsName" class="obs-title">Cargando observación…</h2>
+            <p id="obsDesc" class="obs-desc"></p>
           </div>
+          <div class="verdict-box" aria-live="polite">
+            <span class="verdict-caption">Preparación científica</span>
+            <span id="verdictState" class="state-label state-unknown">UNKNOWN</span>
+          </div>
+        </div>
+        <p id="verdictSummary" class="verdict-summary"></p>
 
-          <div class="file-dropzone" id="fileDropzone">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-sky); margin-bottom: 0.5rem;"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="17 8 12 3 7 8"></polyline><line x1="12" y1="3" x2="12" y2="15"></line></svg>
-            <p style="font-weight: 600; color: #ffffff;">Arrastre un archivo JSON o CSV de observación</p>
-            <p class="text-sm text-muted">o haga clic para examinar archivos locales</p>
-            <input type="file" id="fileInput" accept=".json,.csv" style="display: none;">
+        <div class="table-scroll">
+          <table class="stats-table">
+            <tbody>
+              <tr>
+                <th scope="row">Hallazgos</th>
+                <td id="statFindings" class="mono">—</td>
+                <th scope="row">Canales utilizables</th>
+                <td id="statUsable" class="mono">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Dispersión robusta (σ<sub>rob</sub>)</th>
+                <td id="statSigma" class="mono">—</td>
+                <th scope="row">Exceso de curtosis (K)</th>
+                <td id="statKurtosis" class="mono">—</td>
+              </tr>
+              <tr>
+                <th scope="row">RFI estrecha marcada</th>
+                <td id="statRfi" class="mono">—</td>
+                <th scope="row">Integridad de hardware / datos</th>
+                <td id="statHardware" class="mono">—</td>
+              </tr>
+              <tr>
+                <th scope="row">Grilla espectral</th>
+                <td id="statGrid" class="mono">—</td>
+                <th scope="row">Secuencia temporal</th>
+                <td id="statTime" class="mono">—</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 2. Spectral & Temporal Plotter -->
+      <section id="sec-perfil" class="panel">
+        <div class="section-head">
+          <h2>Inspección gráfica</h2>
+          <fieldset class="mode-switch">
+            <legend class="sr-only">Vista gráfica</legend>
+            <label class="radio-opt">
+              <input type="radio" name="plotMode" value="spectrum" checked>
+              <span>Perfil espectral y máscara RFI</span>
+            </label>
+            <label class="radio-opt">
+              <input type="radio" name="plotMode" value="time">
+              <span>Intervalos temporales (Δt<sub>i</sub>)</span>
+            </label>
+          </fieldset>
+        </div>
+
+        <div id="plotReadout" class="plot-readout mono" aria-live="polite">Inicializando gráfico…</div>
+        <div class="canvas-frame">
+          <canvas id="spectrumCanvas" class="spectrum-canvas" aria-label="Gráfico de inspección espectral y temporal"></canvas>
+        </div>
+
+        <div id="legendSpectrum" class="plot-legend">
+          <span><i class="swatch sw-curve"></i>Espectro observado</span>
+          <span><i class="swatch sw-base"></i>Mediana móvil local</span>
+          <span><i class="swatch sw-thresh"></i>Umbral base + k·σ<sub>rob</sub></span>
+          <span><i class="swatch sw-rest"></i>Frecuencia de reposo ν<sub>0</sub></span>
+          <span><i class="swatch sw-rfi"></i>RFI marcada</span>
+          <span><i class="swatch sw-sat"></i>Saturación ADC</span>
+          <span><i class="swatch sw-dead"></i>Canal muerto</span>
+        </div>
+
+        <div id="legendTime" class="plot-legend" hidden>
+          <span><i class="swatch sw-curve"></i>Intervalo nominal Δt<sub>i</sub></span>
+          <span><i class="swatch sw-base"></i>Mediana Δt</span>
+          <span><i class="swatch sw-thresh"></i>Límite hueco (1.5 × Δt<sub>med</sub>)</span>
+          <span><i class="swatch sw-rfi"></i>Hueco temporal</span>
+          <span><i class="swatch sw-sat"></i>Retroceso / duplicado</span>
+        </div>
+      </section>
+
+      <!-- 3. Audit Findings Table -->
+      <section id="sec-hallazgos" class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Hallazgos de auditoría</h2>
+            <p id="findingsCount" class="section-note"></p>
+          </div>
+          <div class="filter-bar">
+            <div class="filter-item">
+              <label for="categoryFilter">Categoría</label>
+              <select id="categoryFilter" class="ctrl ctrl-compact">
+                <option value="ALL">Todas</option>
+                <option value="FILE">FILE</option>
+                <option value="DATA">DATA</option>
+                <option value="METADATA">METADATA</option>
+                <option value="POINTING">POINTING</option>
+                <option value="INSTRUMENT">INSTRUMENT</option>
+                <option value="SATURATION">SATURATION</option>
+                <option value="TIME">TIME</option>
+                <option value="FREQUENCY">FREQUENCY</option>
+                <option value="CALIBRATION">CALIBRATION</option>
+                <option value="RFI">RFI</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label for="severityFilter">Severidad</label>
+              <select id="severityFilter" class="ctrl ctrl-compact">
+                <option value="ALL">Todas</option>
+                <option value="ERROR">ERROR</option>
+                <option value="WARNING">WARNING</option>
+                <option value="INFO">INFO</option>
+              </select>
+            </div>
+            <div class="filter-item">
+              <label for="typeFilter">Evidencia</label>
+              <select id="typeFilter" class="ctrl ctrl-compact">
+                <option value="ALL">Todas</option>
+                <option value="OBSERVED">OBSERVED</option>
+                <option value="DERIVED">DERIVED</option>
+                <option value="RULE_RESULT">RULE_RESULT</option>
+                <option value="HYPOTHESIS">HYPOTHESIS</option>
+              </select>
+            </div>
           </div>
         </div>
 
-        <div class="card">
-          <h3 style="font-size: 1rem; color: #ffffff;">Esquema de Metadatos JSON (FITS/SDFITS)</h3>
-          <p class="text-sm text-muted">Estructura normalizada serializada para archivado y pipeline de reducción.</p>
+        <div class="table-scroll">
+          <table class="findings-table">
+            <thead>
+              <tr>
+                <th scope="col">Severidad</th>
+                <th scope="col">Evidencia</th>
+                <th scope="col">Impacto</th>
+                <th scope="col">Categoría</th>
+                <th scope="col">Hallazgo</th>
+                <th scope="col">Fundamento metrológico</th>
+              </tr>
+            </thead>
+            <tbody id="findingsTableBody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- 4. Metadata & Manifest Inspection -->
+      <section id="sec-cabecera" class="panel">
+        <div class="section-head">
+          <div>
+            <h2>Auditoría de cabecera y sensibilidad de reglas</h2>
+            <p class="section-note">Los campos editables permiten verificar cómo responden las reglas metrológicas ante valores faltantes (<code>UNKNOWN</code>), fuera de dominio o inconsistentes.</p>
+          </div>
+        </div>
+
+        <fieldset class="meta-fieldset">
+          <legend>Identificación, apuntamiento y unidades declaradas</legend>
+          <div class="meta-grid">
+            <div class="field">
+              <label for="metaObsId">OBS_ID</label>
+              <input type="text" id="metaObsId" class="ctrl mono" readonly>
+            </div>
+            <div class="field">
+              <label for="metaTelescope">Telescopio</label>
+              <input type="text" id="metaTelescope" class="ctrl" readonly>
+            </div>
+            <div class="field">
+              <label for="metaReceiver">Receptor</label>
+              <input type="text" id="metaReceiver" class="ctrl" readonly>
+            </div>
+            <div class="field">
+              <label for="metaElevation">Elevación local (°)</label>
+              <input type="number" id="metaElevation" class="ctrl mono" step="0.5">
+            </div>
+            <div class="field">
+              <label for="metaRa">Ascensión Recta RA (°)</label>
+              <input type="number" id="metaRa" class="ctrl mono" step="0.1">
+            </div>
+            <div class="field">
+              <label for="metaDec">Declinación Dec (°)</label>
+              <input type="number" id="metaDec" class="ctrl mono" step="0.1">
+            </div>
+            <div class="field">
+              <label for="metaIntTime">Integración τ (s)</label>
+              <input type="number" id="metaIntTime" class="ctrl mono" step="0.1">
+            </div>
+            <div class="field">
+              <label for="metaFrame">Marco espectral</label>
+              <select id="metaFrame" class="ctrl mono">
+                <option value="UNKNOWN">UNKNOWN</option>
+                <option value="TOPOCENT">TOPOCENT</option>
+                <option value="BARYCENT">BARYCENT</option>
+                <option value="HELIOCENTRIC">HELIOCENTRIC</option>
+                <option value="LSRK">LSRK</option>
+                <option value="LSRD">LSRD</option>
+                <option value="GALACTOCENTRIC">GALACTOCENTRIC</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="metaTimeScale">Escala temporal</label>
+              <select id="metaTimeScale" class="ctrl mono">
+                <option value="UNKNOWN">UNKNOWN</option>
+                <option value="UTC">UTC</option>
+                <option value="TAI">TAI</option>
+                <option value="GPS">GPS</option>
+                <option value="RELATIVE">RELATIVE</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="metaIntensityUnit">Unidad de intensidad</label>
+              <select id="metaIntensityUnit" class="ctrl mono">
+                <option value="UNKNOWN">UNKNOWN</option>
+                <option value="K">K</option>
+                <option value="Jy">Jy</option>
+                <option value="ADU">ADU</option>
+                <option value="counts">counts</option>
+                <option value="dBm">dBm</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="metaCalStatus">Nivel de calibración</label>
+              <select id="metaCalStatus" class="ctrl mono">
+                <option value="UNKNOWN">UNKNOWN</option>
+                <option value="RAW_COUNTS">RAW_COUNTS</option>
+                <option value="UNCALIBRATED">UNCALIBRATED</option>
+                <option value="RELATIVE">RELATIVE</option>
+                <option value="TEMPERATURE_CALIBRATED">TEMPERATURE_CALIBRATED</option>
+                <option value="FLUX_CALIBRATED">FLUX_CALIBRATED</option>
+              </select>
+            </div>
+          </div>
+        </fieldset>
+
+        <details class="manifest-details">
+          <summary>Ver manifiesto de observación completo (JSON)</summary>
           <pre id="metadataJsonPreview" class="json-pre"></pre>
-        </div>
-      </div>
-    </div>
+        </details>
+      </section>
 
-    <!-- Tab 4: Web Audio Sonifier -->
-    <div id="tab-sonifier" class="tab-pane">
-      <div style="margin-bottom: 1.25rem;">
-        <h3 style="font-size: 1.15rem; color: #ffffff; margin-bottom: 0.35rem;">Laboratorio Acústico de Detección de RFI</h3>
-        <p class="text-sm text-muted">La sonificación convierte las señales electromagnéticas de radiofrecuencia a la banda audible humana (20 Hz - 20 kHz), permitiendo distinguir de inmediato el ruido térmico cósmico de las emisiones artificiales.</p>
-      </div>
+      <!-- 5. Python CLI & Metrology Reference -->
+      <section id="sec-cli" class="panel doc-section">
+        <h2>Uso de la herramienta CLI en Python y criterios de evaluación</h2>
 
-      <div class="sonifier-grid">
-        <div class="sonifier-card">
-          <h4 style="color: var(--accent-sky);">1. Ruido Térmico Cósmico (Gaussiano)</h4>
-          <p class="text-sm text-muted">Simulación de ruido blanco gaussiano radiométrico $\Delta T = T_{\text{sys}} / \sqrt{\Delta\nu \tau}$. Sonido continuo suave, sin portadoras ni periodicidades.</p>
-          <button class="btn-sonify" data-mode="clean">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-            Reproducir Ruido Cósmico
-          </button>
-        </div>
+        <p>El inspector web opera exclusivamente en el navegador sobre tablas CSV/TSV y archivos JSON. Para validar archivos <strong>FITS / SDFITS</strong> reales (con verificación de HDUs, tablas binarias y hashes SHA-256) utilice el paquete Python <code>radio-observation-validator</code>:</p>
 
-        <div class="sonifier-card">
-          <h4 style="color: var(--accent-amber);">2. Portadora RFI de Banda Estrecha</h4>
-          <p class="text-sm text-muted">Interferencia continua de onda senoidal pura (1420 Hz) generada por enlaces de microondas, sintetizadores locales no apantallados o armónicos de telefonía.</p>
-          <button class="btn-sonify" data-mode="carrier_rfi">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-            Reproducir Silbido Portadora
-          </button>
-        </div>
+        <pre class="code-block"><code>pip install radio-observation-validator
 
-        <div class="sonifier-card">
-          <h4 style="color: var(--accent-rose);">3. Ráfagas Periódicas de Radar</h4>
-          <p class="text-sm text-muted">Pulsos de alta energía con repetición temporal constante (4 Hz). Representa barridos de radar de vigilancia aérea o marítima que elevan la Kurtosis a valores anómalos.</p>
-          <button class="btn-sonify" data-mode="radar_burst">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-            Reproducir Pulsos Radar
-          </button>
-        </div>
+# Auditar una observación SDFITS, FITS o CSV
+rov validate observacion.sdfits
 
-        <div class="sonifier-card">
-          <h4 style="color: var(--accent-emerald);">4. Señal Mitigada con Filtro Notch</h4>
-          <p class="text-sm text-muted">Atenuación selectiva de la portadora parásita mediante filtro muesca digital ($Q=8.0$). Restaura el espectro térmico limpio eliminando la distorsión.</p>
-          <button class="btn-sonify" data-mode="mitigated">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
-            Reproducir Señal Filtrada
-          </button>
-        </div>
-      </div>
-    </div>
+# Ejecutar demostración con fallos sintéticos controlados (hueco temporal y canales muertos)
+rov demo</code></pre>
 
-    <!-- Tab 5: Terminal Shell -->
-    <div id="tab-cli" class="tab-pane">
-      <div class="terminal-window">
-        <div class="terminal-header">
-          <div class="window-dots">
-            <span class="dot dot-red"></span>
-            <span class="dot dot-yellow"></span>
-            <span class="dot dot-green"></span>
-          </div>
-          <span class="terminal-title">ROV Interactive Metrology Shell — bash v5.2</span>
-          <span style="font-size: 0.72rem; color: var(--text-dim); font-family: var(--font-mono);">SSH: 127.0.0.1:443</span>
-        </div>
-        <div id="cliOutput" class="terminal-output">
-          <!-- Terminal output lines injected via JS -->
-        </div>
-        <div class="terminal-input-bar">
-          <span class="terminal-prompt">rov:~$</span>
-          <input type="text" id="cliInput" class="terminal-input" placeholder="Escriba 'help' o un comando..." autocomplete="off" spellcheck="false">
-        </div>
-      </div>
-    </div>
+        <h3>Criterios metrológicos aplicados</h3>
+        <dl class="criteria-list">
+          <dt>Residuo sobre mediana móvil local y dispersión robusta (σ<sub>rob</sub>)</dt>
+          <dd>Para cada canal <em>i</em> se estima una línea base local <em>b<sub>i</sub></em> mediante mediana móvil sobre una ventana impar acotada de canales finitos no nulos. Sobre el residuo <em>r<sub>i</sub> = y<sub>i</sub> − b<sub>i</sub></em> se calcula MAD = median(|<em>r<sub>i</sub></em> − median(<em>r</em>)|) y σ<sub>rob</sub> = 1.4826 × MAD. Un canal se marca como candidato a RFI estrecha cuando <em>r<sub>i</sub></em> &gt; <em>k</em> · σ<sub>rob</sub>. Este enfoque evita marcar erróneamente líneas espectrales astronómicas anchas (como H I 21 cm) como interferencia.</dd>
 
-    <!-- Mathematical Metrology & Standards Reference Section -->
-    <section class="card" style="margin-top: 1rem;">
-      <h3 style="font-size: 1.05rem; color: #ffffff;">Fundamentos Metrológicos y Ecuaciones de Calidad</h3>
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; margin-top: 0.75rem;">
-        <div>
-          <h4 style="color: var(--accent-sky); font-size: 0.9rem;">1. Estimador Robusto MAD (Median Absolute Deviation)</h4>
-          <p class="text-sm text-muted" style="margin: 0.4rem 0;">
-            A diferencia de la varianza clásica, el estimador MAD es inmune a colas pesadas y picos espurios de RFI:
-          </p>
-          <div style="background: var(--bg-main); padding: 0.75rem; border-radius: 6px; font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent-cyan);">
-            $$\text{MAD} = \text{median}(|y_i - \text{median}(y)|)$$
-            $$\sigma_{\text{robust}} = 1.4826 \cdot \text{MAD}$$
-          </div>
-        </div>
+          <dt>Exceso de curtosis de residuos (K)</dt>
+          <dd>Se computa <em>K = M<sub>4</sub> / M<sub>2</sub><sup>2</sup> − 3</em> sobre los residuos espectrales. Para ruido térmico gaussiano ideal <em>K ≈ 0</em>; valores <em>K &gt; 4.0</em> indican colas pesadas compatibles con portadoras impulsivas o recortes no lineales.</dd>
 
-        <div>
-          <h4 style="color: var(--accent-sky); font-size: 0.9rem;">2. Exceso de Kurtosis Espectral</h4>
-          <p class="text-sm text-muted" style="margin: 0.4rem 0;">
-            Mide la no-gaussianidad de la distribución de amplitudes en canales de frecuencia, detectando señales moduladas o impulsivas:
-          </p>
-          <div style="background: var(--bg-main); padding: 0.75rem; border-radius: 6px; font-family: var(--font-mono); font-size: 0.85rem; color: var(--accent-cyan);">
-            $$K = \frac{M_4}{M_2^2} - 3 = \frac{\frac{1}{N}\sum (y_i - \mu)^4}{\left[\frac{1}{N}\sum (y_i - \mu)^2\right]^2} - 3$$
-          </div>
-        </div>
+          <dt>Estados sin puntaje porcentual arbitrario</dt>
+          <dd>El dictamen separa validez de archivo, integridad de datos, metadatos, instrumento, tiempo, grilla espectral, calibración y RFI en estados discretos: <code>PASS</code>, <code>PASS WITH WARNINGS</code>, <code>PARTIALLY USABLE</code>, <code>FAIL</code>, <code>UNKNOWN</code> y <code>NOT EVALUABLE</code>. Si un metadato falta (marco espectral, unidad o escala temporal), se informa explícitamente como <code>UNKNOWN</code> sin sustituirlo.</dd>
+        </dl>
+      </section>
 
-        <div>
-          <h4 style="color: var(--accent-sky); font-size: 0.9rem;">3. Criterios de Aceptación y Certificación</h4>
-          <p class="text-sm text-muted" style="margin: 0.4rem 0;">
-            Los datos se clasifican como:
-            <br>• <strong>CERTIFICADO:</strong> $\text{Score} \ge 90\%$, sin errores bloqueantes.
-            <br>• <strong>APROBADO CON ADVERTENCIAS:</strong> $50\% \le \text{Score} < 90\%$.
-            <br>• <strong>BLOQUEADO / RECHAZADO:</strong> $\text{Score} < 50\%$ o error en coordenadas/horizonte.
-          </p>
-        </div>
-      </div>
-    </section>
+    </main>
+  </div>
 
-  </main>
-
-  <!-- Footer -->
-  <footer class="app-footer">
-    <p><strong>Radio Observation Validator (ROV) v2.0.0</strong> — Metrología, Detección de RFI y Control de Calidad en Radioastronomía.</p>
-    <p>Desarrollado para observatorios astronómicos y radiotelescopios de plato único / arrays interferométricos.</p>
-    <div class="footer-links">
-      <a href="https://github.com/lorenhey/radio-observation-validator" target="_blank" rel="noopener">Repositorio GitHub</a>
-      <a href="https://github.com/lorenhey" target="_blank" rel="noopener">GitHub @lorenhey</a>
-      <a href="https://lorenhey.github.io/radio-observation-validator/" target="_blank" rel="noopener">GitHub Pages</a>
+  <footer class="site-footer">
+    <div class="footer-inner">
+      <p>
+        <strong>radio-observation-validator</strong> · Código fuente y documentación propia dedicados al dominio público bajo
+        <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0 Universal</a>
+        (<a href="LICENSE">texto legal en LICENSE</a>).
+        Las dependencias externas de Python (Astropy, NumPy, SciPy, Pandas, Pydantic, PySide6, pyqtgraph, Typer, Rich) conservan sus licencias originales.
+      </p>
+      <p class="footer-links">
+        <a href="https://github.com/lorenhey/radio-observation-validator" target="_blank" rel="noopener">Repositorio GitHub</a>
+        <span>·</span>
+        <a href="https://github.com/lorenhey" target="_blank" rel="noopener">@lorenhey</a>
+      </p>
     </div>
   </footer>
 
-  <!-- Application Scripts -->
   <script src="js/rov-engine.js"></script>
   <script src="js/rov-catalog.js"></script>
   <script src="js/rov-plotter.js"></script>
-  <script src="js/rov-cli.js"></script>
   <script src="js/rov-app.js"></script>
 </body>
 </html>

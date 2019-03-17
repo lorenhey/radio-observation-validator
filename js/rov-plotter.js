@@ -1,18 +1,51 @@
 /**
- * Radio Observation Validator (ROV) - Canvas & Visual Plotter
+ * Radio Observation Validator (ROV) — Technical Canvas Plotter
+ *
+ * Publication-style 2D canvas renderer for:
+ *  1. Spectral profile with local robust baseline, RFI threshold envelope and channel flags
+ *  2. Temporal sample interval sequence (Delta t_i) for gap / monotonicity inspection
  */
 
 (function (window) {
   'use strict';
 
+  const PALETTE = {
+    bg: '#fdfcf9',
+    frame: '#8c8578',
+    grid: '#e6e1d6',
+    ink: '#1c1b18',
+    muted: '#57534a',
+    curve: '#1b4965',
+    baseline: '#635e54',
+    threshold: '#a62b22',
+    restLine: '#2d5a3c',
+    rfiFill: 'rgba(176, 74, 24, 0.22)',
+    satFill: 'rgba(143, 29, 29, 0.26)',
+    deadFill: 'rgba(110, 106, 98, 0.28)',
+    crosshair: 'rgba(28, 27, 24, 0.35)',
+    gapColor: '#9a4e1c',
+    errColor: '#8f1d1d'
+  };
+
+  const FONT_MONO = '11px "Liberation Mono", "DejaVu Sans Mono", Consolas, "Courier New", monospace';
+  const FONT_LABEL = '12px "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif';
+
   class ROVPlotter {
-    constructor(spectrumCanvasId) {
-      this.canvas = document.getElementById(spectrumCanvasId);
+    constructor(canvasId, readoutId) {
+      this.canvas = document.getElementById(canvasId);
+      this.readoutEl = document.getElementById(readoutId);
       this.ctx = this.canvas ? this.canvas.getContext('2d') : null;
       this.cursor = null;
+      this.mode = 'spectrum'; // 'spectrum' | 'time'
       this.lastData = null;
 
       this._initEvents();
+    }
+
+    setMode(mode) {
+      this.mode = mode === 'time' ? 'time' : 'spectrum';
+      this.cursor = null;
+      if (this.lastData) this.render(this.lastData);
     }
 
     _initEvents() {
@@ -33,38 +66,55 @@
       });
     }
 
-    _setupHiDPI(canvas, ctx) {
+    _setupHiDPI() {
       const dpr = window.devicePixelRatio || 1;
-      const rect = canvas.getBoundingClientRect();
-      const displayWidth = Math.floor(rect.width);
-      const displayHeight = Math.floor(rect.height);
+      const rect = this.canvas.getBoundingClientRect();
+      const width = Math.max(300, Math.floor(rect.width));
+      const height = Math.max(240, Math.floor(rect.height));
 
-      if (canvas.width !== displayWidth * dpr || canvas.height !== displayHeight * dpr) {
-        canvas.width = displayWidth * dpr;
-        canvas.height = displayHeight * dpr;
+      if (this.canvas.width !== width * dpr || this.canvas.height !== height * dpr) {
+        this.canvas.width = width * dpr;
+        this.canvas.height = height * dpr;
       }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      return { width: displayWidth, height: displayHeight };
+      this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      return { width, height };
+    }
+
+    _setReadout(text) {
+      if (this.readoutEl) this.readoutEl.textContent = text;
     }
 
     render(data) {
       if (!this.canvas || !this.ctx) return;
       this.lastData = data;
-      const { width, height } = this._setupHiDPI(this.canvas, this.ctx);
-      const ctx = this.ctx;
+      const dims = this._setupHiDPI();
 
-      // Dark observatory background
-      ctx.fillStyle = '#080d1a';
+      if (this.mode === 'time') {
+        this._renderTimeIntervals(data, dims);
+      } else {
+        this._renderSpectrum(data, dims);
+      }
+    }
+
+    _renderSpectrum(data, { width, height }) {
+      const ctx = this.ctx;
+      ctx.fillStyle = PALETTE.bg;
       ctx.fillRect(0, 0, width, height);
 
-      const { freqsHz, intensities, analysisResult } = data;
-      if (!freqsHz || freqsHz.length < 2) return;
+      const { freqsHz, intensities, analysisResult, metadata } = data;
+      if (!freqsHz || !intensities || freqsHz.length < 2) {
+        ctx.fillStyle = PALETTE.muted;
+        ctx.font = FONT_LABEL;
+        ctx.textAlign = 'center';
+        ctx.fillText('Sin espectro válido para representar.', width / 2, height / 2);
+        this._setReadout('Sin datos espectrales.');
+        return;
+      }
 
-      const padLeft = 70;
-      const padRight = 30;
-      const padTop = 30;
-      const padBottom = 50;
-
+      const padLeft = 68;
+      const padRight = 32;
+      const padTop = 24;
+      const padBottom = 46;
       const pLeft = padLeft;
       const pRight = width - padRight;
       const pTop = padTop;
@@ -72,171 +122,423 @@
       const pW = pRight - pLeft;
       const pH = pBottom - pTop;
 
-      const n = freqsHz.length;
-      const fMin = freqsHz[0] / 1e6; // MHz
-      const fMax = freqsHz[n - 1] / 1e6;
+      const n = Math.min(freqsHz.length, intensities.length);
+      const freqUnit = metadata && metadata.freq_unit && metadata.freq_unit !== 'UNKNOWN'
+        ? metadata.freq_unit
+        : 'UNKNOWN';
+      const scaleFreqDiv = freqUnit === 'UNKNOWN' && freqsHz[0] < 1e5 ? 1.0 : 1e6;
+      const xAxisUnit = freqUnit === 'UNKNOWN' && scaleFreqDiv === 1.0 ? 'unidad no declarada' : 'MHz';
 
-      let minY = 0.0;
-      let maxY = -1e9;
+      const fVals = new Float64Array(n);
+      let fMin = Infinity;
+      let fMax = -Infinity;
+      let minY = Infinity;
+      let maxY = -Infinity;
+
       for (let i = 0; i < n; i++) {
-        if (intensities[i] > maxY) maxY = intensities[i];
+        const f = freqsHz[i] / scaleFreqDiv;
+        fVals[i] = f;
+        if (Number.isFinite(f)) {
+          if (f < fMin) fMin = f;
+          if (f > fMax) fMax = f;
+        }
+        const y = intensities[i];
+        if (Number.isFinite(y)) {
+          if (y < minY) minY = y;
+          if (y > maxY) maxY = y;
+        }
       }
-      maxY = Math.max(10.0, maxY * 1.15);
 
-      const scaleX = (fMhz) => pLeft + ((fMhz - fMin) / (fMax - fMin)) * pW;
+      if (!Number.isFinite(fMin) || !Number.isFinite(fMax) || fMax <= fMin) {
+        fMin = 0;
+        fMax = n - 1;
+      }
+      if (!Number.isFinite(minY) || !Number.isFinite(maxY)) {
+        minY = 0;
+        maxY = 10;
+      }
+      minY = Math.min(0.0, minY);
+      const ySpan = Math.max(1e-3, maxY - minY);
+      maxY = maxY + ySpan * 0.12;
+
+      const scaleX = (f) => pLeft + ((f - fMin) / (fMax - fMin)) * pW;
       const scaleY = (y) => pBottom - ((y - minY) / (maxY - minY)) * pH;
 
-      // 1. Draw Grid
-      ctx.strokeStyle = 'rgba(51, 65, 85, 0.45)';
+      // 1. Grid & axes ticks
+      ctx.strokeStyle = PALETTE.grid;
       ctx.lineWidth = 1;
-      ctx.font = '10px "JetBrains Mono", monospace';
-      ctx.fillStyle = '#94a3b8';
+      ctx.font = FONT_MONO;
+      ctx.fillStyle = PALETTE.muted;
 
-      // X Ticks (Frequency in MHz)
-      const numXTicks = 7;
-      const stepX = (fMax - fMin) / numXTicks;
+      const numXTicks = width < 560 ? 4 : 6;
       for (let i = 0; i <= numXTicks; i++) {
-        const valX = fMin + i * stepX;
-        const px = scaleX(valX);
+        const valX = fMin + (i * (fMax - fMin)) / numXTicks;
+        const px = Math.round(scaleX(valX)) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(px, pTop); ctx.lineTo(px, pBottom);
+        ctx.moveTo(px, pTop);
+        ctx.lineTo(px, pBottom);
         ctx.stroke();
 
         ctx.textAlign = 'center';
         ctx.fillText(valX.toFixed(2), px, pBottom + 16);
       }
 
-      // Y Ticks (Intensity)
       const numYTicks = 5;
-      const stepY = (maxY - minY) / numYTicks;
       for (let i = 0; i <= numYTicks; i++) {
-        const valY = minY + i * stepY;
-        const py = scaleY(valY);
+        const valY = minY + (i * (maxY - minY)) / numYTicks;
+        const py = Math.round(scaleY(valY)) + 0.5;
         ctx.beginPath();
-        ctx.moveTo(pLeft, py); ctx.lineTo(pRight, py);
+        ctx.moveTo(pLeft, py);
+        ctx.lineTo(pRight, py);
         ctx.stroke();
 
         ctx.textAlign = 'right';
-        ctx.fillText(valY.toFixed(1), pLeft - 8, py + 4);
+        ctx.fillText(valY >= 100 ? valY.toFixed(0) : valY.toFixed(1), pLeft - 8, py + 4);
       }
 
-      // 2. Highlight RFI Flagged Channels (vertical red bars)
-      if (analysisResult && analysisResult.flaggedIndices) {
-        ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
-        analysisResult.flaggedIndices.forEach(idx => {
-          const f = freqsHz[idx] / 1e6;
-          const px = scaleX(f);
-          const barW = Math.max(2, pW / n);
-          ctx.fillRect(px - barW / 2, pTop, barW, pH);
-        });
-      }
-
-      // 3. Highlight Dead Channels (dark hatched bars)
+      // 2. Shaded flag bands (dead, RFI, ADC saturation)
+      const barW = Math.max(2, pW / n);
       if (analysisResult && analysisResult.deadChannels) {
-        ctx.fillStyle = 'rgba(100, 116, 139, 0.4)';
-        analysisResult.deadChannels.forEach(idx => {
-          const f = freqsHz[idx] / 1e6;
-          const px = scaleX(f);
-          const barW = Math.max(3, pW / n);
+        ctx.fillStyle = PALETTE.deadFill;
+        analysisResult.deadChannels.forEach((idx) => {
+          const px = scaleX(fVals[idx]);
+          ctx.fillRect(px - barW / 2, pTop, Math.max(3, barW), pH);
+        });
+      }
+
+      if (analysisResult && analysisResult.flaggedIndices) {
+        ctx.fillStyle = PALETTE.rfiFill;
+        analysisResult.flaggedIndices.forEach((idx) => {
+          const px = scaleX(fVals[idx]);
           ctx.fillRect(px - barW / 2, pTop, barW, pH);
         });
       }
 
-      // 4. Robust Median Baseline and Threshold Envelope
-      if (analysisResult && analysisResult.median !== undefined) {
-        const medY = scaleY(analysisResult.median);
-        const threshY = scaleY(analysisResult.thresholdVal);
+      if (analysisResult && analysisResult.satChannels) {
+        ctx.fillStyle = PALETTE.satFill;
+        analysisResult.satChannels.forEach((idx) => {
+          const px = scaleX(fVals[idx]);
+          ctx.fillRect(px - barW / 2, pTop, Math.max(3, barW), pH);
+        });
+      }
 
-        // Robust median (dashed cyan)
-        ctx.strokeStyle = '#06b6d4';
-        ctx.lineWidth = 1.2;
-        ctx.setLineDash([4, 4]);
+      // 3. Declared rest frequency marker (if inside range)
+      if (metadata && Number.isFinite(metadata.rest_frequency_hz)) {
+        const restVal = metadata.rest_frequency_hz / scaleFreqDiv;
+        if (restVal >= fMin && restVal <= fMax) {
+          const rx = Math.round(scaleX(restVal)) + 0.5;
+          ctx.strokeStyle = PALETTE.restLine;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([2, 3]);
+          ctx.beginPath();
+          ctx.moveTo(rx, pTop);
+          ctx.lineTo(rx, pBottom);
+          ctx.stroke();
+          ctx.setLineDash([]);
+
+          ctx.fillStyle = PALETTE.restLine;
+          ctx.font = FONT_MONO;
+          ctx.textAlign = 'left';
+          ctx.fillText(`ν₀ ${restVal.toFixed(3)}`, Math.min(rx + 4, pRight - 72), pTop + 12);
+        }
+      }
+
+      // 4. Local robust baseline and threshold envelope
+      if (analysisResult && analysisResult.baseline && analysisResult.thresholdCurve) {
+        // Baseline
+        ctx.strokeStyle = PALETTE.baseline;
+        ctx.lineWidth = 1.1;
+        ctx.setLineDash([4, 3]);
         ctx.beginPath();
-        ctx.moveTo(pLeft, medY); ctx.lineTo(pRight, medY);
+        let started = false;
+        for (let i = 0; i < n; i++) {
+          const b = analysisResult.baseline[i];
+          if (!Number.isFinite(b) || !Number.isFinite(fVals[i])) {
+            started = false;
+            continue;
+          }
+          const px = scaleX(fVals[i]);
+          const py = scaleY(b);
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        }
         ctx.stroke();
 
-        // Threshold boundary (dashed red)
-        ctx.strokeStyle = '#ef4444';
-        ctx.lineWidth = 1.4;
+        // Threshold envelope
+        ctx.strokeStyle = PALETTE.threshold;
+        ctx.lineWidth = 1.1;
         ctx.setLineDash([6, 3]);
         ctx.beginPath();
-        ctx.moveTo(pLeft, threshY); ctx.lineTo(pRight, threshY);
+        started = false;
+        for (let i = 0; i < n; i++) {
+          const th = analysisResult.thresholdCurve[i];
+          if (!Number.isFinite(th) || !Number.isFinite(fVals[i])) {
+            started = false;
+            continue;
+          }
+          const px = scaleX(fVals[i]);
+          const py = scaleY(Math.min(maxY, th));
+          if (!started) {
+            ctx.moveTo(px, py);
+            started = true;
+          } else {
+            ctx.lineTo(px, py);
+          }
+        }
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
-      // 5. Main Spectrum Line
-      ctx.strokeStyle = '#38bdf8';
-      ctx.lineWidth = 1.8;
+      // 5. Observed spectrum polyline
+      ctx.strokeStyle = PALETTE.curve;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
+      let drawing = false;
       for (let i = 0; i < n; i++) {
-        const px = scaleX(freqsHz[i] / 1e6);
-        const py = scaleY(intensities[i]);
-        if (i === 0) ctx.moveTo(px, py);
-        else ctx.lineTo(px, py);
+        const y = intensities[i];
+        if (!Number.isFinite(y) || !Number.isFinite(fVals[i])) {
+          drawing = false;
+          continue;
+        }
+        const px = scaleX(fVals[i]);
+        const py = scaleY(y);
+        if (!drawing) {
+          ctx.moveTo(px, py);
+          drawing = true;
+        } else {
+          ctx.lineTo(px, py);
+        }
       }
       ctx.stroke();
 
-      // Axis Titles
-      ctx.fillStyle = '#cbd5e1';
-      ctx.font = '12px "Inter", sans-serif';
+      // 6. Plot bounding box
+      ctx.strokeStyle = PALETTE.frame;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pLeft + 0.5, pTop + 0.5, pW, pH);
+
+      // 7. Axis titles
+      const intUnit = metadata && metadata.intensity_unit && metadata.intensity_unit !== 'UNKNOWN'
+        ? metadata.intensity_unit
+        : 'unidad no declarada';
+      const frameTag = metadata && metadata.spectral_frame ? metadata.spectral_frame : 'UNKNOWN';
+
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = FONT_LABEL;
       ctx.textAlign = 'center';
-      ctx.fillText('Frecuencia de Radio Observada [MHz]', pLeft + pW / 2, pBottom + 36);
+      ctx.fillText(`Frecuencia [${xAxisUnit}] — Marco: ${frameTag}`, pLeft + pW / 2, pBottom + 36);
 
       ctx.save();
-      ctx.translate(pLeft - 48, pTop + pH / 2);
+      ctx.translate(16, pTop + pH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.fillText('Intensidad / Temperatura [K]', 0, 0);
+      ctx.fillText(`Intensidad [${intUnit}]`, 0, 0);
       ctx.restore();
 
-      // 6. Interactive Cursor Tooltip
-      if (this.cursor && this.cursor.x >= pLeft && this.cursor.x <= pRight && this.cursor.y >= pTop && this.cursor.y <= pBottom) {
+      // 8. Cursor crosshair & fixed status bar readout
+      if (
+        this.cursor &&
+        this.cursor.x >= pLeft &&
+        this.cursor.x <= pRight &&
+        this.cursor.y >= pTop &&
+        this.cursor.y <= pBottom
+      ) {
         const fracX = (this.cursor.x - pLeft) / pW;
-        const curIdx = Math.min(n - 1, Math.max(0, Math.floor(fracX * n)));
-        const curF = freqsHz[curIdx] / 1e6;
-        const curY = intensities[curIdx];
-        const isRFI = analysisResult && analysisResult.flaggedIndices && analysisResult.flaggedIndices.includes(curIdx);
-        const isDead = analysisResult && analysisResult.deadChannels && analysisResult.deadChannels.includes(curIdx);
+        const idx = Math.min(n - 1, Math.max(0, Math.round(fracX * (n - 1))));
+        const curF = fVals[idx];
+        const curY = intensities[idx];
+        const curBase = analysisResult && analysisResult.baseline ? analysisResult.baseline[idx] : NaN;
+        const isRFI = analysisResult && analysisResult.flaggedIndices.includes(idx);
+        const isDead = analysisResult && analysisResult.deadChannels.includes(idx);
+        const isSat = analysisResult && analysisResult.satChannels.includes(idx);
 
         const curPx = scaleX(curF);
-        const curPy = scaleY(curY);
+        const curPy = Number.isFinite(curY) ? scaleY(curY) : pBottom;
 
-        ctx.strokeStyle = 'rgba(255, 255, 255, 0.4)';
+        ctx.strokeStyle = PALETTE.crosshair;
+        ctx.lineWidth = 1;
         ctx.setLineDash([2, 2]);
         ctx.beginPath();
-        ctx.moveTo(curPx, pTop); ctx.lineTo(curPx, pBottom);
-        ctx.moveTo(pLeft, curPy); ctx.lineTo(pRight, curPy);
+        ctx.moveTo(curPx, pTop);
+        ctx.lineTo(curPx, pBottom);
+        ctx.moveTo(pLeft, curPy);
+        ctx.lineTo(pRight, curPy);
         ctx.stroke();
         ctx.setLineDash([]);
 
-        ctx.fillStyle = isRFI ? '#ef4444' : isDead ? '#64748b' : '#38bdf8';
+        ctx.fillStyle = isSat ? PALETTE.errColor : isRFI ? PALETTE.gapColor : isDead ? PALETTE.muted : PALETTE.curve;
         ctx.beginPath();
-        ctx.arc(curPx, curPy, 5, 0, 2 * Math.PI);
+        ctx.arc(curPx, curPy, 3.5, 0, 2 * Math.PI);
         ctx.fill();
 
-        // Tooltip box
-        const text1 = `Canal ${curIdx}: ${curF.toFixed(3)} MHz`;
-        const text2 = `Nivel: ${curY.toFixed(2)} K ${isRFI ? '[FLAG: RFI]' : isDead ? '[FLAG: MUERTO]' : '[OK]'}`;
-        ctx.font = '11px monospace';
-        const boxW = Math.max(ctx.measureText(text1).width, ctx.measureText(text2).width) + 20;
-        let boxX = curPx + 12;
-        let boxY = curPy - 35;
-        if (boxX + boxW > pRight) boxX = curPx - boxW - 12;
-        if (boxY < pTop) boxY = pTop + 10;
+        const flagLabel = !Number.isFinite(curY)
+          ? 'NO FINITO (NaN/Inf)'
+          : isSat
+            ? 'FLAG: SATURACIÓN ADC'
+            : isDead
+              ? 'FLAG: CANAL MUERTO'
+              : isRFI
+                ? 'FLAG: RFI ESTRECHA'
+                : 'USABLE';
+        const baseStr = Number.isFinite(curBase) ? ` | Base local: ${curBase.toFixed(2)} ${intUnit}` : '';
+        const yStr = Number.isFinite(curY) ? `${curY.toFixed(2)} ${intUnit}` : 'NaN';
+        this._setReadout(`Canal ${idx} | ν = ${curF.toFixed(4)} ${xAxisUnit} | Intensidad: ${yStr}${baseStr} | ${flagLabel}`);
+      } else {
+        this._setReadout(
+          `Banda: ${fMin.toFixed(3)} – ${fMax.toFixed(3)} ${xAxisUnit} (${n} canales) — Mueva el cursor sobre el gráfico para inspeccionar canal por canal.`
+        );
+      }
+    }
 
-        ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-        ctx.strokeStyle = isRFI ? '#ef4444' : '#38bdf8';
-        ctx.lineWidth = 1;
+    _renderTimeIntervals(data, { width, height }) {
+      const ctx = this.ctx;
+      ctx.fillStyle = PALETTE.bg;
+      ctx.fillRect(0, 0, width, height);
+
+      const { timeReport, metadata } = data;
+      if (!timeReport || !timeReport.evaluable || !timeReport.dtsSec || timeReport.dtsSec.length === 0) {
+        ctx.fillStyle = PALETTE.muted;
+        ctx.font = FONT_LABEL;
+        ctx.textAlign = 'center';
+        ctx.fillText('Sin serie temporal evaluable (observación 1D o < 2 marcas temporales).', width / 2, height / 2);
+        this._setReadout('Secuencia temporal: NOT EVALUABLE (sin serie de tiempos en la observación).');
+        return;
+      }
+
+      const dts = timeReport.dtsSec;
+      const n = dts.length;
+      const padLeft = 68;
+      const padRight = 32;
+      const padTop = 24;
+      const padBottom = 46;
+      const pLeft = padLeft;
+      const pRight = width - padRight;
+      const pTop = padTop;
+      const pBottom = height - padBottom;
+      const pW = pRight - pLeft;
+      const pH = pBottom - pTop;
+
+      const minY = Math.min(0, Math.min(...dts) * 1.1);
+      const maxRef = Math.max(
+        Math.max(...dts),
+        Number.isFinite(timeReport.medianDtSec) ? timeReport.medianDtSec * 2.0 : 1.0
+      );
+      const maxY = maxRef * 1.15;
+
+      const scaleX = (i) => pLeft + ((i + 0.5) / n) * pW;
+      const scaleY = (v) => pBottom - ((v - minY) / Math.max(1e-6, maxY - minY)) * pH;
+
+      // Grid
+      ctx.strokeStyle = PALETTE.grid;
+      ctx.lineWidth = 1;
+      ctx.font = FONT_MONO;
+      ctx.fillStyle = PALETTE.muted;
+
+      const numYTicks = 5;
+      for (let i = 0; i <= numYTicks; i++) {
+        const valY = minY + (i * (maxY - minY)) / numYTicks;
+        const py = Math.round(scaleY(valY)) + 0.5;
         ctx.beginPath();
-        ctx.roundRect(boxX, boxY, boxW, 44, 4);
-        ctx.fill();
+        ctx.moveTo(pLeft, py);
+        ctx.lineTo(pRight, py);
         ctx.stroke();
 
-        ctx.fillStyle = '#f8fafc';
-        ctx.textAlign = 'left';
-        ctx.fillText(text1, boxX + 10, boxY + 16);
-        ctx.fillStyle = isRFI ? '#f87171' : isDead ? '#94a3b8' : '#38bdf8';
-        ctx.fillText(text2, boxX + 10, boxY + 32);
+        ctx.textAlign = 'right';
+        ctx.fillText(`${valY.toFixed(2)}`, pLeft - 8, py + 4);
+      }
+
+      const stepLabel = Math.max(1, Math.ceil(n / 8));
+      for (let i = 0; i < n; i += stepLabel) {
+        const px = Math.round(scaleX(i)) + 0.5;
+        ctx.beginPath();
+        ctx.moveTo(px, pTop);
+        ctx.lineTo(px, pBottom);
+        ctx.stroke();
+        ctx.textAlign = 'center';
+        ctx.fillText(`${i}`, px, pBottom + 16);
+      }
+
+      // Reference median & gap threshold lines
+      if (Number.isFinite(timeReport.medianDtSec)) {
+        const medPy = scaleY(timeReport.medianDtSec);
+        ctx.strokeStyle = PALETTE.baseline;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pLeft, medPy);
+        ctx.lineTo(pRight, medPy);
+        ctx.stroke();
+
+        const gapPy = scaleY(1.5 * timeReport.medianDtSec);
+        ctx.strokeStyle = PALETTE.threshold;
+        ctx.setLineDash([6, 3]);
+        ctx.beginPath();
+        ctx.moveTo(pLeft, gapPy);
+        ctx.lineTo(pRight, gapPy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      // Interval bars
+      const barW = Math.max(3, Math.min(18, (pW / n) * 0.65));
+      const zeroPy = scaleY(0);
+      const gapSet = new Set(timeReport.gapIndices);
+
+      for (let i = 0; i < n; i++) {
+        const dt = dts[i];
+        const px = scaleX(i);
+        const py = scaleY(dt);
+        ctx.fillStyle = dt <= 0
+          ? PALETTE.errColor
+          : gapSet.has(i)
+            ? PALETTE.gapColor
+            : PALETTE.curve;
+        const topY = Math.min(py, zeroPy);
+        const barH = Math.max(2, Math.abs(zeroPy - py));
+        ctx.fillRect(px - barW / 2, topY, barW, barH);
+      }
+
+      // Frame
+      ctx.strokeStyle = PALETTE.frame;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(pLeft + 0.5, pTop + 0.5, pW, pH);
+
+      // Axis labels
+      const scaleTag = metadata && metadata.time_scale ? metadata.time_scale : 'UNKNOWN';
+      ctx.fillStyle = PALETTE.ink;
+      ctx.font = FONT_LABEL;
+      ctx.textAlign = 'center';
+      ctx.fillText(`Índice de transición i (tᵢ → tᵢ₊₁) — Escala: ${scaleTag}`, pLeft + pW / 2, pBottom + 36);
+
+      ctx.save();
+      ctx.translate(16, pTop + pH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText('Intervalo Δt [s]', 0, 0);
+      ctx.restore();
+
+      // Hover readout
+      if (
+        this.cursor &&
+        this.cursor.x >= pLeft &&
+        this.cursor.x <= pRight &&
+        this.cursor.y >= pTop &&
+        this.cursor.y <= pBottom
+      ) {
+        const idx = Math.min(n - 1, Math.max(0, Math.floor(((this.cursor.x - pLeft) / pW) * n)));
+        const dt = dts[idx];
+        const status = dt < 0
+          ? 'ERROR: SALTO RETRÓGRADO'
+          : dt === 0
+            ? 'ERROR: TIMESTAMP DUPLICADO'
+            : gapSet.has(idx)
+              ? 'AVISO: HUECO TEMPORAL'
+              : 'NORMAL';
+        this._setReadout(`Transición ${idx} → ${idx + 1} | Δt = ${dt.toFixed(3)} s | Mediana: ${timeReport.medianDtSec.toFixed(3)} s | ${status}`);
+      } else {
+        this._setReadout(
+          `${timeReport.count} integraciones | Δt mediano: ${timeReport.medianDtSec.toFixed(3)} s | MAD: ${timeReport.madDtSec.toFixed(4)} s | rango [${timeReport.minDtSec.toFixed(2)}, ${timeReport.maxDtSec.toFixed(2)}] s`
+        );
       }
     }
   }

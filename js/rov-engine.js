@@ -1,126 +1,364 @@
 /**
- * Radio Observation Validator (ROV) - Core Quality & Metrology Engine
+ * Radio Observation Validator (ROV) — Client-side Metrology & QA Engine
+ *
+ * Pure inspection logic: validates metadata completeness, data integrity,
+ * temporal sequence, spectral grid, hardware anomalies and narrowband RFI
+ * without altering raw data or inventing missing metadata.
  */
 
 (function (window) {
   'use strict';
 
   const CONSTANTS = {
-    HI_REST_FREQ_HZ: 1420405751.768,   // Neutral hydrogen 21 cm line (Hz)
-    C_KMS: 299792.458,                  // Speed of light (km/s)
-    NORMAL_MAD_FACTOR: 1.4826           // Factor relating MAD to standard deviation for normal dist
+    HI_REST_FREQ_HZ: 1420405751.768,
+    C_KMS: 299792.458,
+    NORMAL_MAD_FACTOR: 1.4826,
+    DEFAULT_LOCAL_WINDOW: 21,
+    LOW_ELEVATION_DEG: 12.0
   };
+
+  function medianOf(values) {
+    if (!values || values.length === 0) return NaN;
+    const sorted = Array.from(values).sort((a, b) => a - b);
+    const mid = Math.floor(sorted.length / 2);
+    return sorted.length % 2 === 0
+      ? 0.5 * (sorted[mid - 1] + sorted[mid])
+      : sorted[mid];
+  }
+
+  function madOf(values, med) {
+    if (!values || values.length === 0) return NaN;
+    const m = Number.isFinite(med) ? med : medianOf(values);
+    const devs = values.map((v) => Math.abs(v - m));
+    return medianOf(devs);
+  }
+
+  function computeRollingMedian(values, validMask, windowSize) {
+    const n = values.length;
+    const half = Math.max(2, Math.floor(windowSize / 2));
+    const out = new Float64Array(n);
+
+    for (let i = 0; i < n; i++) {
+      const start = Math.max(0, i - half);
+      const end = Math.min(n - 1, i + half);
+      const buf = [];
+      for (let j = start; j <= end; j++) {
+        if (validMask[j]) buf.push(values[j]);
+      }
+      out[i] = buf.length > 0 ? medianOf(buf) : NaN;
+    }
+    return out;
+  }
+
+  function formatFreqMHz(hz) {
+    return `${(hz / 1e6).toFixed(3)} MHz`;
+  }
 
   class ROVEngine {
     constructor() {
       this.constants = CONSTANTS;
-      this.audioCtx = null;
-      this.activeAudioNodes = [];
-      this.isAudioRunning = false;
     }
 
     /**
-     * Validates observation metadata (WCS coordinates, instrument, time, pointing).
+     * Validates file/table ingestion integrity and NaN/Inf presence.
+     */
+    validateDataIntegrity(obs) {
+      const findings = [];
+      const freqs = obs.freqsHz || [];
+      const ints = obs.intensities || [];
+      const n = Math.min(freqs.length, ints.length);
+
+      let nanInfIntensityCount = 0;
+      let nanInfFreqCount = 0;
+      const nonFiniteIndices = [];
+
+      for (let i = 0; i < freqs.length; i++) {
+        if (!Number.isFinite(freqs[i])) nanInfFreqCount++;
+      }
+      for (let i = 0; i < ints.length; i++) {
+        if (!Number.isFinite(ints[i])) {
+          nanInfIntensityCount++;
+          nonFiniteIndices.push(i);
+        }
+      }
+
+      if (obs.parseInfo && obs.parseInfo.malformedRows > 0) {
+        findings.push({
+          id: 'file.rows.malformed',
+          finding_type: 'OBSERVED',
+          category: 'FILE',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: `Se detectaron ${obs.parseInfo.malformedRows} filas malformadas o incompletas al leer el archivo de entrada.`,
+          rationale: 'Filas con número incorrecto de columnas o valores no numéricos comprometen la integridad de carga.'
+        });
+      }
+
+      if (freqs.length !== ints.length) {
+        findings.push({
+          id: 'data.shape.mismatch',
+          finding_type: 'OBSERVED',
+          category: 'DATA',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `Desajuste dimensional entre eje espectral (${freqs.length}) e intensidades (${ints.length}).`,
+          rationale: 'No puede establecerse correspondencia biunívoca canal-frecuencia.'
+        });
+      }
+
+      if (n < 4) {
+        findings.push({
+          id: 'data.channels.insufficient',
+          finding_type: 'RULE_RESULT',
+          category: 'DATA',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `Número insuficiente de canales válidos (${n} < 4) para evaluación estadística.`,
+          rationale: 'Los estimadores robustos de dispersión y continuidad requieren una serie espectral mínima.'
+        });
+      }
+
+      if (nanInfFreqCount > 0) {
+        findings.push({
+          id: 'data.frequency.non_finite',
+          finding_type: 'OBSERVED',
+          category: 'DATA',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `El eje de frecuencias contiene ${nanInfFreqCount} valores NaN o Inf.`,
+          rationale: 'La escala espectral debe ser finita en todos los canales.'
+        });
+      }
+
+      if (nanInfIntensityCount > 0) {
+        const pct = ints.length > 0 ? (nanInfIntensityCount / ints.length) * 100 : 0;
+        const severe = pct > 10.0;
+        findings.push({
+          id: 'data.intensity.non_finite',
+          finding_type: 'OBSERVED',
+          category: 'DATA',
+          severity: severe ? 'ERROR' : 'WARNING',
+          impact: severe ? 'BLOCKING' : 'LOCALIZED',
+          description: `Se detectaron ${nanInfIntensityCount} muestras NaN/Inf (${pct.toFixed(2)} % de los canales).`,
+          rationale: 'Las muestras no finitas no se eliminan ni interpolan silenciosamente; deben enmascararse explícitamente.',
+          affected_channels: nonFiniteIndices
+        });
+      }
+
+      return {
+        findings,
+        nanInfFreqCount,
+        nanInfIntensityCount,
+        nonFiniteIndices,
+        channelCount: n
+      };
+    }
+
+    /**
+     * Validates metadata completeness, units, calibration declarations, coordinates and pointing.
      */
     validateMetadata(metadata) {
       const findings = [];
       const m = metadata || {};
 
-      // 1. Mandatory Identifier
-      if (!m.obs_id || m.obs_id.trim() === '') {
+      // 1. OBS_ID
+      if (!m.obs_id || String(m.obs_id).trim() === '') {
         findings.push({
-          id: 'metadata.id.missing',
+          id: 'metadata.obs_id.missing',
+          finding_type: 'OBSERVED',
           category: 'METADATA',
           severity: 'ERROR',
           impact: 'BLOCKING',
           description: 'Identificador de observación (OBS_ID) ausente o vacío.',
-          rationale: 'Imprescindible para trazabilidad y reproducibilidad científica.'
+          rationale: 'Imprescindible para trazabilidad, archivo y reproducibilidad.'
         });
       }
 
-      // 2. Telescope / Instrument
-      if (!m.telescope || m.telescope.trim() === '') {
+      // 2. Instrument / Telescope
+      if (!m.telescope || String(m.telescope).trim() === '' || m.telescope === 'UNKNOWN') {
         findings.push({
-          id: 'metadata.instrument.missing',
+          id: 'metadata.telescope.unknown',
+          finding_type: 'OBSERVED',
           category: 'INSTRUMENT',
           severity: 'WARNING',
-          impact: 'INFORMATIONAL',
-          description: 'Nombre de telescopio o instrumento no especificado.',
-          rationale: 'Dificulta la calibración de haz, ganancia en K/Jy y eficiencias de apertura.'
+          impact: 'DEGRADING',
+          description: 'Telescopio / instrumento no declarado (UNKNOWN).',
+          rationale: 'Sin identificación del instrumento no es verificable la respuesta de haz, ganancia K/Jy ni apertura.'
         });
       }
 
-      // 3. Pointing Coordinates (RA & Dec)
-      const target = m.target || {};
-      if (target.ra_deg === undefined && target.glon_deg === undefined) {
+      // 3. Spectral reference frame
+      const frame = m.spectral_frame || 'UNKNOWN';
+      if (frame === 'UNKNOWN') {
         findings.push({
-          id: 'pointing.coords.missing',
+          id: 'spectral.frame.unknown',
+          finding_type: 'OBSERVED',
+          category: 'METADATA',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: 'Marco de referencia espectral no declarado (UNKNOWN). No se puede validar la escala de velocidades.',
+          rationale: 'Sin marco declarado (LSRK, TOPOCENT, BARYCENT, etc.) las conversiones Doppler y el apilado entre épocas son inválidos.'
+        });
+      }
+
+      // 4. Frequency unit declaration
+      const freqUnit = m.freq_unit || 'UNKNOWN';
+      if (freqUnit === 'UNKNOWN') {
+        findings.push({
+          id: 'spectral.unit.unknown',
+          finding_type: 'OBSERVED',
+          category: 'FREQUENCY',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: 'Unidad del eje de frecuencia no declarada en el archivo fuente (UNKNOWN).',
+          rationale: 'No debe adivinarse silenciosamente si la columna está en Hz, kHz, MHz o GHz.'
+        });
+      }
+
+      // 5. Intensity unit & calibration consistency
+      const intUnit = m.intensity_unit || 'UNKNOWN';
+      const calStatus = m.calibration_status || 'UNKNOWN';
+      if (intUnit === 'UNKNOWN') {
+        findings.push({
+          id: 'calibration.intensity_unit.unknown',
+          finding_type: 'OBSERVED',
+          category: 'CALIBRATION',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: 'Unidad de intensidad no declarada (UNKNOWN).',
+          rationale: 'Sin unidad física explícita (ADU, counts, K, Jy, dBm) no se pueden comparar amplitudes ni inferir temperaturas.'
+        });
+      }
+
+      if (calStatus === 'UNKNOWN') {
+        findings.push({
+          id: 'calibration.status.unknown',
+          finding_type: 'OBSERVED',
+          category: 'CALIBRATION',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: 'Nivel de calibración no declarado (UNKNOWN).',
+          rationale: 'El flujo de análisis requiere conocer si los datos son cuentas crudas, potencia relativa o escala calibrada.'
+        });
+      } else if (intUnit === 'K' && (calStatus === 'RAW_COUNTS' || calStatus === 'UNCALIBRATED' || calStatus === 'RELATIVE')) {
+        findings.push({
+          id: 'calibration.kelvin_without_calibration',
+          finding_type: 'RULE_RESULT',
+          category: 'CALIBRATION',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `Inconsistencia metrológica: unidad declarada en Kelvin (K) con nivel de calibración ${calStatus}.`,
+          rationale: 'Sólo corresponde reportar temperaturas en K si existe calibración radiométrica válida.'
+        });
+      }
+
+      // 6. Time scale
+      const timeScale = m.time_scale || 'UNKNOWN';
+      if (timeScale === 'UNKNOWN') {
+        findings.push({
+          id: 'time.scale.unknown',
+          finding_type: 'OBSERVED',
+          category: 'TIME',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: 'Escala temporal no declarada (UNKNOWN; no se asume UTC).',
+          rationale: 'Sin escala explícita (UTC, TAI, GPS o tiempo relativo) las correcciones baricéntricas y efemérides no son evaluables.'
+        });
+      }
+
+      // 7. Pointing coordinates
+      const target = m.target || {};
+      const hasEq = Number.isFinite(target.ra_deg) || Number.isFinite(target.dec_deg);
+      const hasGal = Number.isFinite(target.glon_deg) || Number.isFinite(target.glat_deg);
+
+      if (!hasEq && !hasGal) {
+        findings.push({
+          id: 'pointing.coords.unknown',
+          finding_type: 'OBSERVED',
           category: 'POINTING',
           severity: 'WARNING',
-          impact: 'LOCALIZED',
-          description: 'Coordenadas celestes de apuntamiento (RA/Dec o l/b) no especificadas.',
-          rationale: 'Impide determinar la proyección astrométrica y la corrección Doppler LSR.'
+          impact: 'DEGRADING',
+          description: 'Coordenadas celestes de apuntamiento (RA/Dec o l/b) no declaradas (UNKNOWN).',
+          rationale: 'Sin coordenadas no es posible asociar la fuente ni verificar la proyección Doppler LSR/baricéntrica.'
         });
       } else {
-        // Validate bounds
-        if (target.ra_deg !== undefined) {
-          if (target.ra_deg < 0.0 || target.ra_deg >= 360.0) {
-            findings.push({
-              id: 'pointing.ra.out_of_bounds',
-              category: 'POINTING',
-              severity: 'ERROR',
-              impact: 'BLOCKING',
-              description: `Ascensión Recta fuera de rango: ${target.ra_deg}° (debe estar en [0, 360)).`,
-              rationale: 'Coordenada astronómica no conforme con el sistema ICRS/J2000.'
-            });
-          }
-        }
-        if (target.dec_deg !== undefined) {
-          if (target.dec_deg < -90.0 || target.dec_deg > 90.0) {
-            findings.push({
-              id: 'pointing.dec.out_of_bounds',
-              category: 'POINTING',
-              severity: 'ERROR',
-              impact: 'BLOCKING',
-              description: `Declinación fuera de rango: ${target.dec_deg}° (debe estar en [-90, +90]).`,
-              rationale: 'Coordenada astronómica no conforme.'
-            });
-          }
-        }
-      }
-
-      // 4. Horizon Elevation Check
-      if (m.elevation_deg !== undefined) {
-        if (m.elevation_deg < 0.0) {
+        if (Number.isFinite(target.ra_deg) && (target.ra_deg < 0.0 || target.ra_deg >= 360.0)) {
           findings.push({
-            id: 'pointing.elevation.below_horizon',
+            id: 'pointing.ra.out_of_bounds',
+            finding_type: 'RULE_RESULT',
             category: 'POINTING',
             severity: 'ERROR',
             impact: 'BLOCKING',
-            description: `Telescopio apuntando debajo del horizonte local: Elevación = ${m.elevation_deg.toFixed(1)}°.`,
-            rationale: 'La observación apunta al suelo; datos enteramente contaminados por emisión térmica terrestre.'
+            description: `Ascensión Recta fuera de dominio: RA = ${target.ra_deg}° (rango válido [0°, 360°)).`,
+            rationale: 'Coordenada ecuatorial incompatible con ICRS/J2000.'
           });
-        } else if (m.elevation_deg < 12.0) {
+        }
+        if (Number.isFinite(target.dec_deg) && (target.dec_deg < -90.0 || target.dec_deg > 90.0)) {
           findings.push({
-            id: 'pointing.elevation.low_altitude',
+            id: 'pointing.dec.out_of_bounds',
+            finding_type: 'RULE_RESULT',
             category: 'POINTING',
-            severity: 'WARNING',
-            impact: 'LOCALIZED',
-            description: `Baja elevación de observación: ${m.elevation_deg.toFixed(1)}° (< 12°).`,
-            rationale: 'Elevada opacidad troposférica, refracción anómala y fuerte spillover del terreno.'
+            severity: 'ERROR',
+            impact: 'BLOCKING',
+            description: `Declinación fuera de dominio: Dec = ${target.dec_deg}° (rango válido [-90°, +90°]).`,
+            rationale: 'Coordenada ecuatorial físicamente imposible.'
           });
         }
       }
 
-      // 5. Exposure / Integration Time
-      if (m.integration_time_s !== undefined && m.integration_time_s <= 0.0) {
+      // 8. Horizon elevation
+      if (m.elevation_deg === undefined || m.elevation_deg === null || !Number.isFinite(m.elevation_deg)) {
         findings.push({
-          id: 'time.exposure.invalid',
+          id: 'pointing.elevation.unknown',
+          finding_type: 'OBSERVED',
+          category: 'POINTING',
+          severity: 'INFO',
+          impact: 'INFORMATIONAL',
+          description: 'Elevación local sobre el horizonte no declarada (UNKNOWN).',
+          rationale: 'No puede evaluarse contaminación por spillover terrestre u opacidad atmosférica.'
+        });
+      } else if (m.elevation_deg < 0.0) {
+        findings.push({
+          id: 'pointing.elevation.below_horizon',
+          finding_type: 'RULE_RESULT',
+          category: 'POINTING',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `Elevación por debajo del horizonte local: ${m.elevation_deg.toFixed(1)}° (< 0°).`,
+          rationale: 'El haz apunta al terreno; la observación carece de validez astronómica.'
+        });
+      } else if (m.elevation_deg < CONSTANTS.LOW_ELEVATION_DEG) {
+        findings.push({
+          id: 'pointing.elevation.low_altitude',
+          finding_type: 'RULE_RESULT',
+          category: 'POINTING',
+          severity: 'WARNING',
+          impact: 'DEGRADING',
+          description: `Elevación baja sobre el horizonte: ${m.elevation_deg.toFixed(1)}° (< ${CONSTANTS.LOW_ELEVATION_DEG}°).`,
+          rationale: 'Aumenta la opacidad troposférica, la refracción y el ruido térmico por spillover del terreno.'
+        });
+      }
+
+      // 9. Integration time
+      if (m.integration_time_s === undefined || m.integration_time_s === null || !Number.isFinite(m.integration_time_s)) {
+        findings.push({
+          id: 'time.integration.unknown',
+          finding_type: 'OBSERVED',
+          category: 'TIME',
+          severity: 'INFO',
+          impact: 'INFORMATIONAL',
+          description: 'Tiempo de integración por muestra no declarado (UNKNOWN).',
+          rationale: 'Necesario para contraste con la ecuación radiométrica y detección de pérdidas.'
+        });
+      } else if (m.integration_time_s <= 0.0) {
+        findings.push({
+          id: 'time.integration.non_positive',
+          finding_type: 'RULE_RESULT',
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
           description: `Tiempo de integración no positivo: ${m.integration_time_s} s.`,
-          rationale: 'Viola la física fundamental de integración radiométrica.'
+          rationale: 'Viola la definición física de exposición radiométrica.'
         });
       }
 
@@ -128,31 +366,52 @@
     }
 
     /**
-     * Validates temporal array (monotonicity, duplicate timestamps, gaps).
+     * Validates temporal sequence (monotonicity, duplicates, sample interval distribution, gaps).
      */
     validateTimeSequence(timesMjd) {
       const findings = [];
-      if (!timesMjd || timesMjd.length < 2) return findings;
+      if (!timesMjd || timesMjd.length < 2) {
+        return {
+          findings,
+          evaluable: false,
+          count: timesMjd ? timesMjd.length : 0,
+          dtsSec: [],
+          medianDtSec: NaN,
+          madDtSec: NaN,
+          minDtSec: NaN,
+          maxDtSec: NaN,
+          backwardIndices: [],
+          duplicateIndices: [],
+          gapIndices: []
+        };
+      }
 
-      const diffs = [];
+      const dtsSec = [];
       const backwardIndices = [];
       const duplicateIndices = [];
 
       for (let i = 0; i < timesMjd.length - 1; i++) {
-        const dt = timesMjd[i + 1] - timesMjd[i];
-        diffs.push(dt);
-        if (dt < 0.0) backwardIndices.push(i + 1);
-        else if (dt === 0.0) duplicateIndices.push(i + 1);
+        const dtSec = (timesMjd[i + 1] - timesMjd[i]) * 86400.0;
+        dtsSec.push(dtSec);
+        if (dtSec < 0.0) backwardIndices.push(i + 1);
+        else if (dtSec === 0.0) duplicateIndices.push(i + 1);
       }
+
+      const positiveDts = dtsSec.filter((d) => Number.isFinite(d) && d > 0);
+      const medianDtSec = positiveDts.length > 0 ? medianOf(positiveDts) : NaN;
+      const madDtSec = positiveDts.length > 0 ? madOf(positiveDts, medianDtSec) : NaN;
+      const minDtSec = dtsSec.length > 0 ? Math.min(...dtsSec) : NaN;
+      const maxDtSec = dtsSec.length > 0 ? Math.max(...dtsSec) : NaN;
 
       if (backwardIndices.length > 0) {
         findings.push({
           id: 'time.monotonicity.backward',
+          finding_type: 'OBSERVED',
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Detectados ${backwardIndices.length} saltos temporales retrógrados (tiempos decrecientes).`,
-          rationale: 'Indica corrupción de marcas temporales o superposición errónea de escaneos.',
+          description: `Se detectaron ${backwardIndices.length} saltos temporales retrógrados (Δt < 0) en los índices [${backwardIndices.join(', ')}].`,
+          rationale: 'Las marcas temporales deben ser estrictamente crecientes; un retroceso indica corrupción de reloj o mezcla de escaneos.',
           affected_integrations: backwardIndices
         });
       }
@@ -160,77 +419,119 @@
       if (duplicateIndices.length > 0) {
         findings.push({
           id: 'time.monotonicity.duplicate',
+          finding_type: 'OBSERVED',
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Detectados ${duplicateIndices.length} timestamps duplicados consecutivos.`,
-          rationale: 'Impide determinar la secuencia causal y duración de integraciones.',
+          description: `Se detectaron ${duplicateIndices.length} marcas temporales duplicadas consecutivas (Δt = 0).`,
+          rationale: 'Impide establecer el orden causal y la duración efectiva de cada integración.',
           affected_integrations: duplicateIndices
         });
       }
 
-      // Check for large gaps > 1.8 * median dt
-      diffs.sort((a, b) => a - b);
-      const medianDt = diffs[Math.floor(diffs.length / 2)];
-      if (medianDt > 0) {
-        const gapIndices = [];
-        for (let i = 0; i < timesMjd.length - 1; i++) {
-          const dt = timesMjd[i + 1] - timesMjd[i];
-          if (dt > 1.8 * medianDt) gapIndices.push(i);
+      const gapIndices = [];
+      if (Number.isFinite(medianDtSec) && medianDtSec > 0) {
+        for (let i = 0; i < dtsSec.length; i++) {
+          if (dtsSec[i] > 1.5 * medianDtSec) {
+            gapIndices.push(i);
+          }
         }
         if (gapIndices.length > 0) {
+          const maxGap = Math.max(...gapIndices.map((idx) => dtsSec[idx]));
           findings.push({
-            id: 'time.gaps.detected',
+            id: 'time.gaps.dropped_integrations',
+            finding_type: 'RULE_RESULT',
             category: 'TIME',
             severity: 'WARNING',
             impact: 'LOCALIZED',
-            description: `Detectados ${gapIndices.length} huecos o pérdidas de paquetes temporales (> 1.8 × Δt_mediano).`,
-            rationale: 'Posible dropout de red o detención momentánea del receptor.',
+            description: `Se detectaron ${gapIndices.length} huecos temporales > 1.5 × Δt_mediano (máximo ${maxGap.toFixed(2)} s frente a mediana ${medianDtSec.toFixed(2)} s).`,
+            rationale: 'Las integraciones separadas por un hueco no deben tratarse como adyacentes en análisis continuos.',
             affected_integrations: gapIndices
           });
         }
       }
 
-      return findings;
+      return {
+        findings,
+        evaluable: true,
+        count: timesMjd.length,
+        dtsSec,
+        medianDtSec,
+        madDtSec,
+        minDtSec,
+        maxDtSec,
+        backwardIndices,
+        duplicateIndices,
+        gapIndices
+      };
     }
 
     /**
-     * Validates spectral frequency grid (uniformity, duplicate channels, ordering).
+     * Validates spectral grid spacing, monotonicity and channel duplicates.
      */
     validateSpectralGrid(freqsHz) {
       const findings = [];
-      if (!freqsHz || freqsHz.length < 2) return findings;
+      if (!freqsHz || freqsHz.length < 2) {
+        return {
+          findings,
+          evaluable: false,
+          medianDfHz: NaN,
+          stepAnomalies: [],
+          duplicateIndices: [],
+          reversals: []
+        };
+      }
 
       const diffs = [];
-      let duplicateCount = 0;
-      let nonUniformCount = 0;
+      const duplicateIndices = [];
+      const reversals = [];
 
       for (let i = 0; i < freqsHz.length - 1; i++) {
         const df = freqsHz[i + 1] - freqsHz[i];
         diffs.push(df);
-        if (df === 0.0) duplicateCount++;
+        if (df === 0.0) duplicateIndices.push(i);
       }
 
-      const sortedDiffs = [...diffs].sort((a, b) => a - b);
-      const medianDf = sortedDiffs[Math.floor(sortedDiffs.length / 2)];
+      const nonZero = diffs.filter((d) => Number.isFinite(d) && d !== 0);
+      const medianDfHz = nonZero.length > 0 ? medianOf(nonZero) : NaN;
+      const expectedSign = medianDfHz >= 0 ? 1 : -1;
 
-      if (duplicateCount > 0) {
+      for (let i = 0; i < diffs.length; i++) {
+        if (diffs[i] !== 0 && Math.sign(diffs[i]) !== expectedSign) {
+          reversals.push(i);
+        }
+      }
+
+      if (duplicateIndices.length > 0) {
         findings.push({
           id: 'spectral.grid.duplicate_channels',
+          finding_type: 'OBSERVED',
           category: 'FREQUENCY',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Detectados ${duplicateCount} canales de frecuencia duplicados consecutivamente.`,
-          rationale: 'Rompe la monotonicidad y el mapeo de transformada de Fourier inversa.',
-          affected_channels: []
+          description: `Se detectaron ${duplicateIndices.length} canales de frecuencia duplicados (Δν = 0 Hz).`,
+          rationale: 'Rompe la monotonicidad del eje espectral.',
+          affected_channels: duplicateIndices
         });
       }
 
-      // Check uniformity
-      const tol = Math.abs(medianDf) * 1e-4;
+      if (reversals.length > 0) {
+        findings.push({
+          id: 'spectral.grid.non_monotonic',
+          finding_type: 'OBSERVED',
+          category: 'FREQUENCY',
+          severity: 'ERROR',
+          impact: 'BLOCKING',
+          description: `El eje de frecuencias cambia de sentido en ${reversals.length} transiciones.`,
+          rationale: 'Una grilla espectral válida debe ser estrictamente creciente o estrictamente decreciente.',
+          affected_channels: reversals
+        });
+      }
+
+      const tol = Number.isFinite(medianDfHz) ? Math.max(1e-6, Math.abs(medianDfHz) * 1e-4) : 1e-6;
       const stepAnomalies = [];
       for (let i = 0; i < diffs.length; i++) {
-        if (Math.abs(diffs[i] - medianDf) > tol) {
+        if (Number.isFinite(diffs[i]) && Math.abs(diffs[i] - medianDfHz) > tol) {
           stepAnomalies.push(i);
         }
       }
@@ -238,124 +539,253 @@
       if (stepAnomalies.length > 0) {
         findings.push({
           id: 'spectral.grid.non_uniform',
+          finding_type: 'RULE_RESULT',
           category: 'FREQUENCY',
           severity: 'WARNING',
           impact: 'LOCALIZED',
-          description: `La malla espectral no es uniforme. ${stepAnomalies.length} pasos difieren del espaciado medio (${(medianDf / 1e3).toFixed(2)} kHz).`,
-          rationale: 'Muchos algoritmos de correlación y síntesis asumen canales estrictamente equidistantes.',
+          description: `Grilla espectral no uniforme: ${stepAnomalies.length} pasos difieren del espaciado mediano (${(medianDfHz / 1e3).toFixed(3)} kHz).`,
+          rationale: 'Los algoritmos de correlación, remuestreo y ajuste espectral asumen canales equidistantes.',
           affected_channels: stepAnomalies
         });
       }
 
-      return findings;
+      return {
+        findings,
+        evaluable: true,
+        medianDfHz,
+        stepAnomalies,
+        duplicateIndices,
+        reversals
+      };
     }
 
     /**
-     * Detects RFI, dead channels, and ADC saturation using robust statistics:
-     * - Median Absolute Deviation (MAD)
-     * - Spectral Kurtosis
-     * - Saturated / Dead channel inspection
+     * Detects hardware anomalies (dead channels, ADC clipping) and narrowband RFI
+     * via local rolling-median baseline residuals + normalized MAD.
+     *
+     * Using local baseline residuals prevents broad astronomical spectral lines
+     * (e.g., Galactic or extragalactic H I 21 cm emission) from being falsely flagged
+     * as narrowband interference.
      */
-    analyzeRFIAndQuality(intensities, freqsHz, sigmaThreshold = 4.0) {
-      const n = intensities.length;
+    analyzeRFIAndQuality(intensities, freqsHz, sigmaThreshold = 4.0, metadata = {}) {
+      const n = Math.min(intensities.length, freqsHz.length);
       const findings = [];
-      if (n < 4) return { findings, flaggedIndices: [], robustSigma: 0, median: 0, kurtosis: 0 };
+      const unitLabel = metadata && metadata.intensity_unit && metadata.intensity_unit !== 'UNKNOWN'
+        ? metadata.intensity_unit
+        : 'u.a.';
 
-      // 1. Compute Median & MAD (Median Absolute Deviation)
-      const sorted = [...intensities].sort((a, b) => a - b);
-      const median = sorted[Math.floor(n / 2)];
+      if (n < 8) {
+        return {
+          findings,
+          flaggedIndices: [],
+          deadChannels: [],
+          satChannels: [],
+          baseline: new Float64Array(n),
+          thresholdCurve: new Float64Array(n),
+          globalMedian: NaN,
+          robustSigma: NaN,
+          kurtosis: NaN,
+          rfiPercentage: 0,
+          usableChannelCount: 0,
+          unitLabel
+        };
+      }
 
-      const absDiffs = intensities.map(v => Math.abs(v - median)).sort((a, b) => a - b);
-      const mad = absDiffs[Math.floor(n / 2)];
-      const robustSigma = Math.max(1e-6, CONSTANTS.NORMAL_MAD_FACTOR * mad);
-
-      // 2. Identify Dead Channels (zero variance or zero level across array)
+      // 1. Identify finite, dead and saturated channels first
       const deadChannels = [];
-      const maxVal = Math.max(...intensities);
-      const satChannels = [];
+      const finiteValues = [];
+      const finiteMask = new Uint8Array(n);
 
-      // Check clipping threshold (e.g. within 0.1% of max plateau or 16-bit int limit)
       for (let i = 0; i < n; i++) {
-        if (intensities[i] === 0.0) deadChannels.push(i);
-        if (intensities[i] > 0 && maxVal > 50 && intensities[i] >= maxVal * 0.999 && (i > 0 && intensities[i - 1] === intensities[i])) {
-          satChannels.push(i);
+        const v = intensities[i];
+        if (Number.isFinite(v)) {
+          finiteMask[i] = 1;
+          if (v === 0.0) {
+            deadChannels.push(i);
+          } else {
+            finiteValues.push(v);
+          }
         }
       }
 
+      const globalMedian = medianOf(finiteValues);
+      const maxVal = finiteValues.length > 0 ? Math.max(...finiteValues) : NaN;
+
+      // Detect flat ADC clipping plateaus at or within 1e-4 relative of maximum
+      // requiring at least 3 consecutive identical/clamped channels well above median.
+      const satChannels = [];
+      const satMask = new Uint8Array(n);
+      if (Number.isFinite(maxVal) && Number.isFinite(globalMedian)) {
+        const globalMad = madOf(finiteValues, globalMedian);
+        const globalSigma = Math.max(1e-9, CONSTANTS.NORMAL_MAD_FACTOR * globalMad);
+        const clipEps = Math.max(1e-6, Math.abs(maxVal) * 1e-4);
+
+        let runStart = -1;
+        for (let i = 0; i <= n; i++) {
+          const atCeiling = i < n &&
+            finiteMask[i] === 1 &&
+            intensities[i] > globalMedian + 3.0 * globalSigma &&
+            Math.abs(intensities[i] - maxVal) <= clipEps;
+
+          if (atCeiling && runStart === -1) {
+            runStart = i;
+          } else if (!atCeiling && runStart !== -1) {
+            const runLen = i - runStart;
+            if (runLen >= 3) {
+              for (let k = runStart; k < i; k++) {
+                satChannels.push(k);
+                satMask[k] = 1;
+              }
+            }
+            runStart = -1;
+          }
+        }
+      }
+
+      // 2. Local rolling-median baseline on finite non-dead channels
+      const validForBaseline = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        if (finiteMask[i] === 1 && intensities[i] !== 0.0) {
+          validForBaseline[i] = 1;
+        }
+      }
+
+      const windowSize = Math.min(
+        CONSTANTS.DEFAULT_LOCAL_WINDOW,
+        Math.max(7, (Math.floor(n / 12) | 1))
+      );
+      const baseline = computeRollingMedian(intensities, validForBaseline, windowSize);
+
+      // 3. High-frequency residuals and robust noise dispersion (MAD)
+      const residuals = new Float64Array(n);
+      const cleanResiduals = [];
+      for (let i = 0; i < n; i++) {
+        if (validForBaseline[i] === 1 && Number.isFinite(baseline[i])) {
+          const r = intensities[i] - baseline[i];
+          residuals[i] = r;
+          if (satMask[i] === 0) cleanResiduals.push(r);
+        } else {
+          residuals[i] = NaN;
+        }
+      }
+
+      const resMed = medianOf(cleanResiduals);
+      const resMad = madOf(cleanResiduals, resMed);
+      const robustSigma = Math.max(1e-6, CONSTANTS.NORMAL_MAD_FACTOR * resMad);
+
+      const thresholdCurve = new Float64Array(n);
+      const flaggedIndices = [];
+      const deadMask = new Uint8Array(n);
+      deadChannels.forEach((idx) => { deadMask[idx] = 1; });
+
+      for (let i = 0; i < n; i++) {
+        const thr = baseline[i] + sigmaThreshold * robustSigma;
+        thresholdCurve[i] = thr;
+        if (
+          validForBaseline[i] === 1 &&
+          satMask[i] === 0 &&
+          Number.isFinite(thr) &&
+          (intensities[i] - baseline[i]) > sigmaThreshold * robustSigma
+        ) {
+          flaggedIndices.push(i);
+        }
+      }
+
+      // 4. Excess Kurtosis of high-frequency residuals (immune to smooth astronomical lines,
+      //    sensitive to narrowband spikes, pulses and clipping discontinuities)
+      let kurtValues = cleanResiduals;
+      if (satChannels.length > 0) {
+        // Include residuals across whole finite non-dead spectrum when clipping is present
+        kurtValues = [];
+        for (let i = 0; i < n; i++) {
+          if (validForBaseline[i] === 1 && Number.isFinite(residuals[i])) {
+            kurtValues.push(residuals[i]);
+          }
+        }
+      }
+
+      let kurtosis = 0.0;
+      if (kurtValues.length >= 4) {
+        let mean = 0.0;
+        for (let i = 0; i < kurtValues.length; i++) mean += kurtValues[i];
+        mean /= kurtValues.length;
+
+        let m2 = 0.0;
+        let m4 = 0.0;
+        for (let i = 0; i < kurtValues.length; i++) {
+          const d = kurtValues[i] - mean;
+          const d2 = d * d;
+          m2 += d2;
+          m4 += d2 * d2;
+        }
+        m2 /= kurtValues.length;
+        m4 /= kurtValues.length;
+        kurtosis = m2 > 1e-18 ? (m4 / (m2 * m2)) - 3.0 : 0.0;
+      }
+
+      // 5. Generate typed findings (OBSERVED / DERIVED / RULE_RESULT)
       if (deadChannels.length > 0) {
+        const pctDead = (deadChannels.length / n) * 100.0;
         findings.push({
           id: 'instrument.dead_channels',
+          finding_type: 'OBSERVED',
           category: 'INSTRUMENT',
-          severity: 'WARNING',
-          impact: 'LOCALIZED',
-          description: `Detectados ${deadChannels.length} canales muertos (amplitud o varianza nula).`,
-          rationale: 'Canales con fallo de receptor o atenuación extrema deben enmascararse.',
+          severity: pctDead > 15.0 ? 'ERROR' : 'WARNING',
+          impact: pctDead > 15.0 ? 'BLOCKING' : 'LOCALIZED',
+          description: `Se detectaron ${deadChannels.length} canales muertos (${pctDead.toFixed(1)} %; amplitud exactamente nula).`,
+          rationale: 'Los canales sin señal o desconectados en bordes de banda deben enmascararse antes de integrar o ajustar línea base.',
           affected_channels: deadChannels
         });
       }
 
       if (satChannels.length > 0) {
+        const fStart = formatFreqMHz(freqsHz[satChannels[0]]);
+        const fEnd = formatFreqMHz(freqsHz[satChannels[satChannels.length - 1]]);
         findings.push({
           id: 'instrument.adc_saturation',
-          category: 'INSTRUMENT',
+          finding_type: 'OBSERVED',
+          category: 'SATURATION',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Detectada saturación del conversor ADC en ${satChannels.length} canales.`,
-          rationale: 'El recorte produce intermodulación no lineal en todo el ancho de banda.',
+          description: `Recorte plano (clipping de ADC) en ${satChannels.length} canales contiguos (${fStart} – ${fEnd}, nivel techo ${maxVal.toFixed(2)} ${unitLabel}).`,
+          rationale: 'La saturación del conversor A/D introduce intermodulación no lineal que invalida la calibración de potencia de la banda.',
           affected_channels: satChannels
         });
       }
 
-      // 3. Robust RFI Thresholding
-      const flaggedIndices = [];
-      const thresholdVal = median + sigmaThreshold * robustSigma;
-
-      for (let i = 0; i < n; i++) {
-        if (intensities[i] > thresholdVal) {
-          flaggedIndices.push(i);
-        }
-      }
-
       const rfiPercentage = (flaggedIndices.length / n) * 100.0;
       if (flaggedIndices.length > 0) {
-        const severity = rfiPercentage > 15.0 ? 'ERROR' : 'WARNING';
+        const severe = rfiPercentage > 15.0;
         findings.push({
-          id: 'rfi.carrier_spikes.detected',
+          id: 'rfi.narrowband.detected',
+          finding_type: 'RULE_RESULT',
           category: 'RFI',
-          severity: severity,
-          impact: rfiPercentage > 15.0 ? 'BLOCKING' : 'LOCALIZED',
-          description: `Detectada interferencia de radiofrecuencia (RFI) en ${flaggedIndices.length} canales (${rfiPercentage.toFixed(1)}% del espectro, umbral ${sigmaThreshold}σ).`,
-          rationale: 'Portadoras terrestres (móviles, radar, radioenlaces) distorsionan la emisión cósmica.',
+          severity: severe ? 'ERROR' : 'WARNING',
+          impact: severe ? 'BLOCKING' : 'LOCALIZED',
+          description: `Se marcaron ${flaggedIndices.length} canales (${rfiPercentage.toFixed(1)} %) por encima de línea base local + ${sigmaThreshold.toFixed(1)}σ_rob (σ_rob = ${robustSigma.toFixed(3)} ${unitLabel}).`,
+          rationale: 'Excesos locales angostos respecto de la mediana móvil indican portadoras estrechas o impulsos candidatos a RFI.',
           affected_channels: flaggedIndices
         });
       }
 
-      // 4. Excess Kurtosis calculation
-      let mean = 0.0;
-      for (let i = 0; i < n; i++) mean += intensities[i];
-      mean /= n;
-
-      let m2 = 0.0;
-      let m4 = 0.0;
-      for (let i = 0; i < n; i++) {
-        const diff = intensities[i] - mean;
-        m2 += diff * diff;
-        m4 += Math.pow(diff, 4);
-      }
-      m2 /= n;
-      m4 /= n;
-
-      const kurtosis = m2 > 0 ? (m4 / (m2 * m2)) - 3.0 : 0.0;
-
       if (kurtosis > 4.0) {
         findings.push({
-          id: 'rfi.high_kurtosis',
+          id: 'rfi.residual_kurtosis.elevated',
+          finding_type: 'DERIVED',
           category: 'RFI',
           severity: 'WARNING',
-          impact: 'LOCALIZED',
-          description: `Kurtosis espectral anómala (K = ${kurtosis.toFixed(2)} > 3.0). Distribución no gaussiana.`,
-          rationale: 'Elevada probabilidad de pulsos de radar o señales moduladas no térmicas en la banda.'
+          impact: 'DEGRADING',
+          description: `Exceso de curtosis en residuos espectrales elevado: K = ${kurtosis.toFixed(2)} (> 4.0).`,
+          rationale: 'Los residuos se desvían significativamente de una distribución térmica gaussiana (K ≈ 0), consistente con picos impulsivos o recorte.'
         });
+      }
+
+      const flaggedSet = new Set(flaggedIndices);
+      let usableChannelCount = 0;
+      for (let i = 0; i < n; i++) {
+        if (finiteMask[i] === 1 && deadMask[i] === 0 && satMask[i] === 0 && !flaggedSet.has(i)) {
+          usableChannelCount++;
+        }
       }
 
       return {
@@ -363,172 +793,136 @@
         flaggedIndices,
         deadChannels,
         satChannels,
-        median,
+        baseline,
+        thresholdCurve,
+        residuals,
+        globalMedian,
         robustSigma,
-        thresholdVal,
         kurtosis,
-        rfiPercentage
+        rfiPercentage,
+        usableChannelCount,
+        usablePercentage: (usableChannelCount / n) * 100.0,
+        localWindowChannels: windowSize,
+        unitLabel
       };
     }
 
     /**
-     * Calculates overall observation readiness score (0 to 100%) and certification state.
+     * Evaluates per-layer statuses and overall scientific readiness
+     * using explicit ROV states (never an arbitrary percentage score).
      */
-    calculateReadiness(findings) {
-      let score = 100;
-      let errorCount = 0;
-      let warningCount = 0;
-      let infoCount = 0;
+    evaluateLayersAndReadiness(obs, allFindings, integrity, timeReport, gridReport, qualityReport) {
+      const m = obs.metadata || {};
 
-      findings.forEach(f => {
-        if (f.severity === 'ERROR') {
-          score -= 35;
-          errorCount++;
-        } else if (f.severity === 'WARNING') {
-          score -= 10;
-          warningCount++;
-        } else {
-          score -= 2;
-          infoCount++;
+      const statusFor = (categories, unknownCheck, evaluable = true) => {
+        if (!evaluable) return 'NOT EVALUABLE';
+        const rel = allFindings.filter((f) => categories.includes(f.category));
+        if (rel.some((f) => f.severity === 'ERROR' && f.impact === 'BLOCKING')) return 'FAIL';
+        if (rel.some((f) => f.severity === 'ERROR')) return 'PARTIALLY USABLE';
+        if (unknownCheck && unknownCheck()) return 'UNKNOWN';
+        if (rel.some((f) => f.impact === 'LOCALIZED')) return 'PARTIALLY USABLE';
+        if (rel.some((f) => f.severity === 'WARNING')) return 'PASS WITH WARNINGS';
+        return 'PASS';
+      };
+
+      const layers = [
+        {
+          key: 'FILE',
+          label: 'Validez de archivo',
+          status: statusFor(['FILE'])
+        },
+        {
+          key: 'DATA',
+          label: 'Integridad de datos',
+          status: statusFor(['DATA'])
+        },
+        {
+          key: 'METADATA',
+          label: 'Metadatos y apuntamiento',
+          status: statusFor(
+            ['METADATA', 'POINTING'],
+            () => (m.spectral_frame || 'UNKNOWN') === 'UNKNOWN' ||
+              (!Number.isFinite(m.target?.ra_deg) && !Number.isFinite(m.target?.glon_deg))
+          )
+        },
+        {
+          key: 'INSTRUMENT',
+          label: 'Consistencia instrumental',
+          status: statusFor(
+            ['INSTRUMENT', 'SATURATION'],
+            () => !m.telescope || m.telescope === 'UNKNOWN'
+          )
+        },
+        {
+          key: 'TIME',
+          label: 'Consistencia temporal',
+          status: statusFor(
+            ['TIME'],
+            () => (m.time_scale || 'UNKNOWN') === 'UNKNOWN',
+            timeReport.evaluable || (m.time_scale || 'UNKNOWN') === 'UNKNOWN' || m.integration_time_s !== undefined
+          )
+        },
+        {
+          key: 'SPECTRAL',
+          label: 'Consistencia espectral',
+          status: statusFor(
+            ['FREQUENCY'],
+            () => (m.freq_unit || 'UNKNOWN') === 'UNKNOWN',
+            gridReport.evaluable
+          )
+        },
+        {
+          key: 'CALIBRATION',
+          label: 'Calibración y unidades',
+          status: statusFor(
+            ['CALIBRATION'],
+            () => (m.calibration_status || 'UNKNOWN') === 'UNKNOWN' || (m.intensity_unit || 'UNKNOWN') === 'UNKNOWN'
+          )
+        },
+        {
+          key: 'RFI',
+          label: 'Calidad / RFI estrecha',
+          status: statusFor(['RFI'], null, integrity.channelCount >= 8)
         }
-      });
+      ];
 
-      score = Math.max(0, Math.min(100, score));
+      const errorCount = allFindings.filter((f) => f.severity === 'ERROR').length;
+      const warningCount = allFindings.filter((f) => f.severity === 'WARNING').length;
+      const infoCount = allFindings.filter((f) => f.severity === 'INFO').length;
+      const blockingCount = allFindings.filter((f) => f.impact === 'BLOCKING').length;
+      const localizedCount = allFindings.filter((f) => f.impact === 'LOCALIZED').length;
+      const unknownLayerCount = layers.filter((l) => l.status === 'UNKNOWN').length;
 
-      let state = 'PASS';
-      let stateBadge = 'CERTIFICADO';
-      if (errorCount > 0 || score < 50) {
-        state = 'REJECTED';
-        stateBadge = 'BLOQUEADO / RECHAZADO';
-      } else if (warningCount > 0 || score < 90) {
-        state = 'PASS_WITH_WARNINGS';
-        stateBadge = 'APROBADO CON ADVERTENCIAS';
+      let overallState = 'PASS';
+      let summary = 'Todas las capas evaluables superaron los controles del perfil sin anomalías.';
+
+      if (integrity.channelCount < 4) {
+        overallState = 'NOT EVALUABLE';
+        summary = 'No existen suficientes muestras válidas para evaluar científicamente la observación.';
+      } else if (blockingCount > 0) {
+        overallState = 'FAIL';
+        summary = `Se detectaron ${blockingCount} hallazgo(s) bloqueante(s). No utilizar para análisis científico sin resolver el origen.`;
+      } else if (localizedCount > 0 && qualityReport.usablePercentage >= 50.0) {
+        overallState = 'PARTIALLY USABLE';
+        summary = `Existen anomalías localizadas (${localizedCount}); ${qualityReport.usableChannelCount} de ${integrity.channelCount} canales (${qualityReport.usablePercentage.toFixed(1)} %) permanecen utilizables aplicando máscara.`;
+      } else if (warningCount > 0 || unknownLayerCount > 0) {
+        overallState = 'PASS WITH WARNINGS';
+        summary = unknownLayerCount > 0
+          ? `Sin errores bloqueantes, pero ${unknownLayerCount} capa(s) presentan metadatos UNKNOWN que restringen el alcance científico.`
+          : `Sin errores bloqueantes; revisar ${warningCount} advertencia(s) antes de la reducción.`;
       }
 
       return {
-        score,
-        state,
-        stateBadge,
+        overallState,
+        summary,
+        layers,
         errorCount,
         warningCount,
-        infoCount
+        infoCount,
+        blockingCount,
+        localizedCount,
+        unknownLayerCount
       };
-    }
-
-    /**
-     * Web Audio RFI & Signal Sonifier:
-     * Generates auditory representations of:
-     * 1. 'clean': Thermal Gaussian cosmic noise
-     * 2. 'carrier_rfi': Intense persistent narrowband sinusoidal whistle
-     * 3. 'radar_burst': Periodic sharp pulsed radar interference
-     * 4. 'mitigated': Post-RFI flagged and cleaned signal
-     */
-    initAudio() {
-      if (!this.audioCtx) {
-        const AudioContext = window.AudioContext || window.webkitAudioContext;
-        this.audioCtx = new AudioContext();
-      }
-      if (this.audioCtx.state === 'suspended') {
-        this.audioCtx.resume();
-      }
-    }
-
-    stopAudio() {
-      this.isAudioRunning = false;
-      this.activeAudioNodes.forEach(node => {
-        try {
-          if (node.stop) node.stop();
-          if (node.disconnect) node.disconnect();
-        } catch (e) {}
-      });
-      this.activeAudioNodes = [];
-    }
-
-    playAudioDemo(mode = 'clean', durationSec = 6.0, onComplete = null) {
-      this.initAudio();
-      this.stopAudio();
-      this.isAudioRunning = true;
-
-      const ctx = this.audioCtx;
-      const bufferSize = ctx.sampleRate * 2;
-      const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
-      const output = noiseBuffer.getChannelData(0);
-
-      // Generate base thermal noise
-      for (let i = 0; i < bufferSize; i++) {
-        const u1 = Math.max(1e-12, Math.random());
-        const u2 = Math.random();
-        output[i] = Math.sqrt(-2.0 * Math.log(u1)) * Math.cos(2.0 * Math.PI * u2) * 0.12;
-      }
-
-      const noiseSource = ctx.createBufferSource();
-      noiseSource.buffer = noiseBuffer;
-      noiseSource.loop = true;
-
-      const bpf = ctx.createBiquadFilter();
-      bpf.type = 'bandpass';
-      bpf.frequency.value = 1000;
-      bpf.Q.value = 3.0;
-
-      const noiseGain = ctx.createGain();
-      noiseGain.gain.setValueAtTime(0.3, ctx.currentTime);
-
-      noiseSource.connect(bpf);
-      bpf.connect(noiseGain);
-      noiseGain.connect(ctx.destination);
-      noiseSource.start();
-      this.activeAudioNodes.push(noiseSource, bpf, noiseGain);
-
-      // Add specific RFI interference signatures
-      if (mode === 'carrier_rfi') {
-        // Narrowband continuous sinusoidal whistle
-        const osc = ctx.createOscillator();
-        osc.type = 'sine';
-        osc.frequency.value = 1420; // 1420 Hz audible whistle
-        const oscGain = ctx.createGain();
-        oscGain.gain.setValueAtTime(0.28, ctx.currentTime);
-        osc.connect(oscGain);
-        oscGain.connect(ctx.destination);
-        osc.start();
-        this.activeAudioNodes.push(osc, oscGain);
-      } else if (mode === 'radar_burst') {
-        // Periodic pulsed radar chirps (5 Hz repetition)
-        const radarOsc = ctx.createOscillator();
-        radarOsc.type = 'sawtooth';
-        radarOsc.frequency.value = 650;
-
-        const radarGain = ctx.createGain();
-        radarGain.gain.setValueAtTime(0.001, ctx.currentTime);
-
-        const now = ctx.currentTime;
-        const period = 0.25; // 4 bursts per second
-        const count = Math.floor(durationSec / period);
-        for (let i = 0; i < count; i++) {
-          const tPulse = now + i * period;
-          radarGain.gain.setValueAtTime(0.001, tPulse);
-          radarGain.gain.linearRampToValueAtTime(0.35, tPulse + 0.02);
-          radarGain.gain.linearRampToValueAtTime(0.001, tPulse + 0.08);
-        }
-
-        radarOsc.connect(radarGain);
-        radarGain.connect(ctx.destination);
-        radarOsc.start();
-        this.activeAudioNodes.push(radarOsc, radarGain);
-      } else if (mode === 'mitigated') {
-        // Notch filtered cleaned noise
-        const notch = ctx.createBiquadFilter();
-        notch.type = 'notch';
-        notch.frequency.value = 1420;
-        notch.Q.value = 8.0;
-        noiseGain.connect(notch);
-        notch.connect(ctx.destination);
-        this.activeAudioNodes.push(notch);
-      }
-
-      setTimeout(() => {
-        this.stopAudio();
-        if (onComplete) onComplete();
-      }, durationSec * 1000);
     }
   }
 
