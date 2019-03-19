@@ -144,12 +144,68 @@
       this.filterCategory = 'ALL';
       this.filterSeverity = 'ALL';
       this.filterType = 'ALL';
+      this.themeChoice = 'system';
 
+      this._initTheme();
       this._initCatalog();
       this._bindEvents();
 
       if (window.ROVCatalog && window.ROVCatalog.length > 0) {
         this.loadObservation(window.ROVCatalog[0]);
+      }
+    }
+
+    _initTheme() {
+      let saved = 'system';
+      try {
+        const raw = window.localStorage.getItem('rov-theme');
+        if (raw === 'system' || raw === 'dark' || raw === 'light') {
+          saved = raw;
+        }
+      } catch (e) {
+        saved = 'system';
+      }
+
+      this.setTheme(saved, false);
+
+      const buttons = document.querySelectorAll('.theme-btn[data-theme-choice]');
+      buttons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.setTheme(btn.dataset.themeChoice, true);
+        });
+      });
+
+      if (window.matchMedia) {
+        const mq = window.matchMedia('(prefers-color-scheme: dark)');
+        const onSystemChange = () => {
+          if (this.themeChoice === 'system' && this.currentObs) {
+            this._renderPlot();
+          }
+        };
+        if (mq.addEventListener) mq.addEventListener('change', onSystemChange);
+        else if (mq.addListener) mq.addListener(onSystemChange);
+      }
+    }
+
+    setTheme(choice, persist = true) {
+      const valid = choice === 'dark' || choice === 'light' || choice === 'system' ? choice : 'system';
+      this.themeChoice = valid;
+      document.documentElement.dataset.theme = valid;
+
+      if (persist) {
+        try {
+          window.localStorage.setItem('rov-theme', valid);
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      document.querySelectorAll('.theme-btn[data-theme-choice]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.themeChoice === valid ? 'true' : 'false');
+      });
+
+      if (this.currentObs) {
+        this._renderPlot();
       }
     }
 

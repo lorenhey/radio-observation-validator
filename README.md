@@ -96,7 +96,7 @@ radio-observation-validator/
 ├── index.html                   # Inspector técnico web (sin CDN externos)
 ├── favicon.svg                  # Ícono vectorial local
 ├── css/
-│   └── style.css                # Hoja de estilos propia (papel técnico / observatorio)
+│   └── style.css                # Hoja de estilos blanco/negro clásicos (Sistema / Oscuro / Claro)
 ├── js/
 │   ├── rov-engine.js            # Motor de validación por capas, MAD local, curtosis y estados
 │   ├── rov-catalog.js           # 6 casos de referencia sintéticos con PRNG determinista

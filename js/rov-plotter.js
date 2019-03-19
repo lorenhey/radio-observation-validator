@@ -9,23 +9,27 @@
 (function (window) {
   'use strict';
 
-  const PALETTE = {
-    bg: '#fdfcf9',
-    frame: '#8c8578',
-    grid: '#e6e1d6',
-    ink: '#1c1b18',
-    muted: '#57534a',
-    curve: '#1b4965',
-    baseline: '#635e54',
-    threshold: '#a62b22',
-    restLine: '#2d5a3c',
-    rfiFill: 'rgba(176, 74, 24, 0.22)',
-    satFill: 'rgba(143, 29, 29, 0.26)',
-    deadFill: 'rgba(110, 106, 98, 0.28)',
-    crosshair: 'rgba(28, 27, 24, 0.35)',
-    gapColor: '#9a4e1c',
-    errColor: '#8f1d1d'
-  };
+  function readPlotPalette() {
+    const cs = window.getComputedStyle(document.documentElement);
+    const get = (prop, fallback) => (cs.getPropertyValue(prop) || '').trim() || fallback;
+    return {
+      bg: get('--plot-bg', '#ffffff'),
+      frame: get('--plot-frame', '#666666'),
+      grid: get('--plot-grid', '#e2e2e2'),
+      ink: get('--plot-ink', '#111111'),
+      muted: get('--plot-muted', '#555555'),
+      curve: get('--plot-curve', '#111111'),
+      baseline: get('--plot-base', '#666666'),
+      threshold: get('--plot-threshold', '#b80000'),
+      restLine: get('--plot-rest', '#1a6633'),
+      rfiFill: get('--plot-rfi-fill', 'rgba(204, 85, 0, 0.22)'),
+      satFill: get('--plot-sat-fill', 'rgba(176, 0, 0, 0.24)'),
+      deadFill: get('--plot-dead-fill', 'rgba(115, 115, 115, 0.28)'),
+      crosshair: get('--plot-crosshair', 'rgba(0, 0, 0, 0.42)'),
+      gapColor: get('--plot-gap', '#cc5500'),
+      errColor: get('--plot-err', '#b00000')
+    };
+  }
 
   const FONT_MONO = '11px "Liberation Mono", "DejaVu Sans Mono", Consolas, "Courier New", monospace';
   const FONT_LABEL = '12px "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif';
@@ -98,6 +102,7 @@
 
     _renderSpectrum(data, { width, height }) {
       const ctx = this.ctx;
+      const PALETTE = readPlotPalette();
       ctx.fillStyle = PALETTE.bg;
       ctx.fillRect(0, 0, width, height);
 
@@ -394,6 +399,7 @@
 
     _renderTimeIntervals(data, { width, height }) {
       const ctx = this.ctx;
+      const PALETTE = readPlotPalette();
       ctx.fillStyle = PALETTE.bg;
       ctx.fillRect(0, 0, width, height);
 
