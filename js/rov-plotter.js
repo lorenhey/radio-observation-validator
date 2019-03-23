@@ -42,8 +42,14 @@
       this.cursor = null;
       this.mode = 'spectrum'; // 'spectrum' | 'time'
       this.lastData = null;
+      this.lang = 'es';
 
       this._initEvents();
+    }
+
+    setLanguage(lang) {
+      this.lang = lang === 'en' ? 'en' : 'es';
+      if (this.lastData) this.render(this.lastData);
     }
 
     setMode(mode) {
@@ -111,8 +117,9 @@
         ctx.fillStyle = PALETTE.muted;
         ctx.font = FONT_LABEL;
         ctx.textAlign = 'center';
-        ctx.fillText('Sin espectro válido para representar.', width / 2, height / 2);
-        this._setReadout('Sin datos espectrales.');
+        const isEn = this.lang === 'en';
+        ctx.fillText(isEn ? 'No valid spectrum to render.' : 'Sin espectro válido para representar.', width / 2, height / 2);
+        this._setReadout(isEn ? 'No spectral data.' : 'Sin datos espectrales.');
         return;
       }
 
@@ -132,7 +139,9 @@
         ? metadata.freq_unit
         : 'UNKNOWN';
       const scaleFreqDiv = freqUnit === 'UNKNOWN' && freqsHz[0] < 1e5 ? 1.0 : 1e6;
-      const xAxisUnit = freqUnit === 'UNKNOWN' && scaleFreqDiv === 1.0 ? 'unidad no declarada' : 'MHz';
+      const isEn = this.lang === 'en';
+      const undeclaredUnit = isEn ? 'undeclared unit' : undeclaredUnit;
+      const xAxisUnit = freqUnit === 'UNKNOWN' && scaleFreqDiv === 1.0 ? undeclaredUnit : 'MHz';
 
       const fVals = new Float64Array(n);
       let fMin = Infinity;
@@ -328,18 +337,18 @@
       // 7. Axis titles
       const intUnit = metadata && metadata.intensity_unit && metadata.intensity_unit !== 'UNKNOWN'
         ? metadata.intensity_unit
-        : 'unidad no declarada';
+        : undeclaredUnit;
       const frameTag = metadata && metadata.spectral_frame ? metadata.spectral_frame : 'UNKNOWN';
 
       ctx.fillStyle = PALETTE.ink;
       ctx.font = FONT_LABEL;
       ctx.textAlign = 'center';
-      ctx.fillText(`Frecuencia [${xAxisUnit}] — Marco: ${frameTag}`, pLeft + pW / 2, pBottom + 36);
+      ctx.fillText(isEn ? `Frequency [${xAxisUnit}] — Frame: ${frameTag}` : `Frecuencia [${xAxisUnit}] — Marco: ${frameTag}`, pLeft + pW / 2, pBottom + 36);
 
       ctx.save();
       ctx.translate(16, pTop + pH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.fillText(`Intensidad [${intUnit}]`, 0, 0);
+      ctx.fillText(isEn ? `Intensity [${intUnit}]` : `Intensidad [${intUnit}]`, 0, 0);
       ctx.restore();
 
       // 8. Cursor crosshair & fixed status bar readout
@@ -379,20 +388,20 @@
         ctx.fill();
 
         const flagLabel = !Number.isFinite(curY)
-          ? 'NO FINITO (NaN/Inf)'
+          ? (isEn ? 'NON-FINITE (NaN/Inf)' : 'NO FINITO (NaN/Inf)')
           : isSat
-            ? 'FLAG: SATURACIÓN ADC'
+            ? (isEn ? 'FLAG: ADC SATURATION' : 'FLAG: SATURACIÓN ADC')
             : isDead
-              ? 'FLAG: CANAL MUERTO'
+              ? (isEn ? 'FLAG: DEAD CHANNEL' : 'FLAG: CANAL MUERTO')
               : isRFI
-                ? 'FLAG: RFI ESTRECHA'
+                ? (isEn ? 'FLAG: NARROWBAND RFI' : 'FLAG: RFI ESTRECHA')
                 : 'USABLE';
-        const baseStr = Number.isFinite(curBase) ? ` | Base local: ${curBase.toFixed(2)} ${intUnit}` : '';
+        const baseStr = Number.isFinite(curBase) ? ` | ${isEn ? 'Local baseline' : 'Base local'}: ${curBase.toFixed(2)} ${intUnit}` : '';
         const yStr = Number.isFinite(curY) ? `${curY.toFixed(2)} ${intUnit}` : 'NaN';
-        this._setReadout(`Canal ${idx} | ν = ${curF.toFixed(4)} ${xAxisUnit} | Intensidad: ${yStr}${baseStr} | ${flagLabel}`);
+        this._setReadout(`${isEn ? 'Channel' : 'Canal'} ${idx} | ν = ${curF.toFixed(4)} ${xAxisUnit} | ${isEn ? 'Intensity' : 'Intensidad'}: ${yStr}${baseStr} | ${flagLabel}`);
       } else {
         this._setReadout(
-          `Banda: ${fMin.toFixed(3)} – ${fMax.toFixed(3)} ${xAxisUnit} (${n} canales) — Mueva el cursor sobre el gráfico para inspeccionar canal por canal.`
+          isEn ? `Band: ${fMin.toFixed(3)} – ${fMax.toFixed(3)} ${xAxisUnit} (${n} channels) — Move cursor over the plot to inspect channel by channel.` : `Banda: ${fMin.toFixed(3)} – ${fMax.toFixed(3)} ${xAxisUnit} (${n} canales) — Mueva el cursor sobre el gráfico para inspeccionar canal por canal.`
         );
       }
     }
@@ -404,12 +413,13 @@
       ctx.fillRect(0, 0, width, height);
 
       const { timeReport, metadata } = data;
+      const isEn = this.lang === 'en';
       if (!timeReport || !timeReport.evaluable || !timeReport.dtsSec || timeReport.dtsSec.length === 0) {
         ctx.fillStyle = PALETTE.muted;
         ctx.font = FONT_LABEL;
         ctx.textAlign = 'center';
-        ctx.fillText('Sin serie temporal evaluable (observación 1D o < 2 marcas temporales).', width / 2, height / 2);
-        this._setReadout('Secuencia temporal: NOT EVALUABLE (sin serie de tiempos en la observación).');
+        ctx.fillText(isEn ? 'No evaluable time series (1D observation or < 2 timestamps).' : 'Sin serie temporal evaluable (observación 1D o < 2 marcas temporales).', width / 2, height / 2);
+        this._setReadout(isEn ? 'Time sequence: NOT EVALUABLE (no timestamp series in observation).' : 'Secuencia temporal: NOT EVALUABLE (sin serie de tiempos en la observación).');
         return;
       }
 
@@ -515,12 +525,12 @@
       ctx.fillStyle = PALETTE.ink;
       ctx.font = FONT_LABEL;
       ctx.textAlign = 'center';
-      ctx.fillText(`Índice de transición i (tᵢ → tᵢ₊₁) — Escala: ${scaleTag}`, pLeft + pW / 2, pBottom + 36);
+      ctx.fillText(isEn ? `Transition index i (tᵢ → tᵢ₊₁) — Scale: ${scaleTag}` : `Índice de transición i (tᵢ → tᵢ₊₁) — Escala: ${scaleTag}`, pLeft + pW / 2, pBottom + 36);
 
       ctx.save();
       ctx.translate(16, pTop + pH / 2);
       ctx.rotate(-Math.PI / 2);
-      ctx.fillText('Intervalo Δt [s]', 0, 0);
+      ctx.fillText(isEn ? 'Interval Δt [s]' : 'Intervalo Δt [s]', 0, 0);
       ctx.restore();
 
       // Hover readout
@@ -534,16 +544,16 @@
         const idx = Math.min(n - 1, Math.max(0, Math.floor(((this.cursor.x - pLeft) / pW) * n)));
         const dt = dts[idx];
         const status = dt < 0
-          ? 'ERROR: SALTO RETRÓGRADO'
+          ? (isEn ? 'ERROR: BACKWARD JUMP' : 'ERROR: SALTO RETRÓGRADO')
           : dt === 0
-            ? 'ERROR: TIMESTAMP DUPLICADO'
+            ? (isEn ? 'ERROR: DUPLICATE TIMESTAMP' : 'ERROR: TIMESTAMP DUPLICADO')
             : gapSet.has(idx)
-              ? 'AVISO: HUECO TEMPORAL'
+              ? (isEn ? 'WARNING: TIME GAP' : 'AVISO: HUECO TEMPORAL')
               : 'NORMAL';
-        this._setReadout(`Transición ${idx} → ${idx + 1} | Δt = ${dt.toFixed(3)} s | Mediana: ${timeReport.medianDtSec.toFixed(3)} s | ${status}`);
+        this._setReadout(`${isEn ? 'Transition' : 'Transición'} ${idx} → ${idx + 1} | Δt = ${dt.toFixed(3)} s | ${isEn ? 'Median' : 'Mediana'}: ${timeReport.medianDtSec.toFixed(3)} s | ${status}`);
       } else {
         this._setReadout(
-          `${timeReport.count} integraciones | Δt mediano: ${timeReport.medianDtSec.toFixed(3)} s | MAD: ${timeReport.madDtSec.toFixed(4)} s | rango [${timeReport.minDtSec.toFixed(2)}, ${timeReport.maxDtSec.toFixed(2)}] s`
+          isEn ? `${timeReport.count} integrations | median Δt: ${timeReport.medianDtSec.toFixed(3)} s | MAD: ${timeReport.madDtSec.toFixed(4)} s | range [${timeReport.minDtSec.toFixed(2)}, ${timeReport.maxDtSec.toFixed(2)}] s` : `${timeReport.count} integraciones | Δt mediano: ${timeReport.medianDtSec.toFixed(3)} s | MAD: ${timeReport.madDtSec.toFixed(4)} s | rango [${timeReport.minDtSec.toFixed(2)}, ${timeReport.maxDtSec.toFixed(2)}] s`
         );
       }
     }

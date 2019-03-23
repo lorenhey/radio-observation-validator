@@ -8,6 +8,204 @@
 (function (window) {
   'use strict';
 
+  const I18N = {
+    es: {
+      page_title: 'radio-observation-validator — Inspector metrológico de radioastronomía',
+      header_lead: 'Inspector técnico y metrológico para observaciones radioastronómicas single-dish',
+      aria_lang: 'Idioma de interfaz',
+      aria_theme: 'Tema de interfaz',
+      aria_sidebar: 'Controles de observación y estado por capa',
+      aria_sections: 'Secciones de la hoja de inspección',
+      aria_canvas: 'Gráfico de inspección espectral y temporal',
+      theme_system: 'Sistema',
+      theme_dark: 'Oscuro',
+      theme_light: 'Claro',
+      btn_export_json: 'Exportar manifiesto JSON',
+      btn_export_csv: 'Exportar máscara CSV',
+      side_obs: 'Observación',
+      label_catalog: 'Caso de referencia',
+      btn_reset: 'Restaurar caso',
+      side_upload: 'Cargar archivo local',
+      dropzone_label: 'Arrastre un CSV, TSV o JSON o elija desde disco:',
+      btn_choose_file: 'Elegir archivo…',
+      upload_hint: 'Procesamiento local en navegador. Para FITS/SDFITS utilice la CLI <code>rov validate</code>.',
+      side_rfi: 'Parámetro de perfil RFI',
+      label_sigma: 'Umbral sobre base local (k·σ<sub>rob</sub>)',
+      sigma_hint: 'Se evalúa el residuo respecto de mediana móvil local para no marcar líneas astronómicas anchas como RFI.',
+      side_layers: 'Estado por capa',
+      th_layer: 'Capa',
+      th_status: 'Estado',
+      side_sections: 'Secciones',
+      nav_1: '1. Dictamen y estadísticas',
+      nav_2: '2. Perfil espectral y tiempo',
+      nav_3: '3. Hallazgos de auditoría',
+      nav_4: '4. Cabecera y manifiesto',
+      nav_5: '5. CLI Python y criterios',
+      loading_obs: 'Cargando observación…',
+      verdict_caption: 'Preparación científica',
+      stat_findings: 'Hallazgos',
+      stat_usable: 'Canales utilizables',
+      stat_sigma: 'Dispersión robusta (σ<sub>rob</sub>)',
+      stat_kurtosis: 'Exceso de curtosis (K)',
+      stat_rfi: 'RFI estrecha marcada',
+      stat_hardware: 'Integridad de hardware / datos',
+      stat_grid: 'Grilla espectral',
+      stat_time: 'Secuencia temporal',
+      plot_heading: 'Inspección gráfica',
+      plot_mode_legend: 'Vista gráfica',
+      plot_mode_spectrum: 'Perfil espectral y máscara RFI',
+      plot_mode_time: 'Intervalos temporales (Δt<sub>i</sub>)',
+      plot_init: 'Inicializando gráfico…',
+      leg_observed: 'Espectro observado',
+      leg_baseline: 'Mediana móvil local',
+      leg_thresh: 'Umbral base + k·σ<sub>rob</sub>',
+      leg_rest: 'Frecuencia de reposo ν<sub>0</sub>',
+      leg_rfi: 'RFI marcada',
+      leg_sat: 'Saturación ADC',
+      leg_dead: 'Canal muerto',
+      leg_dt: 'Intervalo nominal Δt<sub>i</sub>',
+      leg_dt_med: 'Mediana Δt',
+      leg_dt_lim: 'Límite hueco (1.5 × Δt<sub>med</sub>)',
+      leg_dt_gap: 'Hueco temporal',
+      leg_dt_back: 'Retroceso / duplicado',
+      findings_heading: 'Hallazgos de auditoría',
+      filter_cat: 'Categoría',
+      filter_sev: 'Severidad',
+      filter_type: 'Evidencia',
+      opt_all: 'Todas',
+      th_sev: 'Severidad',
+      th_type: 'Evidencia',
+      th_impact: 'Impacto',
+      th_cat: 'Categoría',
+      th_finding: 'Hallazgo',
+      th_rationale: 'Fundamento metrológico',
+      meta_heading: 'Auditoría de cabecera y sensibilidad de reglas',
+      meta_note: 'Los campos editables permiten verificar cómo responden las reglas metrológicas ante valores faltantes (<code>UNKNOWN</code>), fuera de dominio o inconsistentes.',
+      meta_legend: 'Identificación, apuntamiento y unidades declaradas',
+      meta_telescope: 'Telescopio',
+      meta_receiver: 'Receptor',
+      meta_elevation: 'Elevación local (°)',
+      meta_ra: 'Ascensión Recta RA (°)',
+      meta_dec: 'Declinación Dec (°)',
+      meta_int_time: 'Integración τ (s)',
+      meta_frame: 'Marco espectral',
+      meta_time_scale: 'Escala temporal',
+      meta_intensity_unit: 'Unidad de intensidad',
+      meta_cal_status: 'Nivel de calibración',
+      manifest_summary: 'Ver manifiesto de observación completo (JSON)',
+      cli_heading: 'Uso de la herramienta CLI en Python y criterios de evaluación',
+      cli_intro: 'El inspector web opera exclusivamente en el navegador sobre tablas CSV/TSV y archivos JSON. Para validar archivos <strong>FITS / SDFITS</strong> reales (con verificación de HDUs, tablas binarias y hashes SHA-256) utilice el paquete Python <code>radio-observation-validator</code>:',
+      cli_snippet: 'pip install radio-observation-validator\n\n# Auditar una observación SDFITS, FITS o CSV\nrov validate observacion.sdfits\n\n# Ejecutar demostración con fallos sintéticos controlados (hueco temporal y canales muertos)\nrov demo',
+      criteria_heading: 'Criterios metrológicos aplicados',
+      crit_1_dt: 'Residuo sobre mediana móvil local y dispersión robusta (σ<sub>rob</sub>)',
+      crit_1_dd: 'Para cada canal <em>i</em> se estima una línea base local <em>b<sub>i</sub></em> mediante mediana móvil sobre una ventana impar acotada de canales finitos no nulos. Sobre el residuo <em>r<sub>i</sub> = y<sub>i</sub> − b<sub>i</sub></em> se calcula MAD = median(|<em>r<sub>i</sub></em> − median(<em>r</em>)|) y σ<sub>rob</sub> = 1.4826 × MAD. Un canal se marca como candidato a RFI estrecha cuando <em>r<sub>i</sub></em> &gt; <em>k</em> · σ<sub>rob</sub>. Este enfoque evita marcar erróneamente líneas espectrales astronómicas anchas (como H I 21 cm) como interferencia.',
+      crit_2_dt: 'Exceso de curtosis de residuos (K)',
+      crit_2_dd: 'Se computa <em>K = M<sub>4</sub> / M<sub>2</sub><sup>2</sup> − 3</em> sobre los residuos espectrales. Para ruido térmico gaussiano ideal <em>K ≈ 0</em>; valores <em>K &gt; 4.0</em> indican colas pesadas compatibles con portadoras impulsivas o recortes no lineales.',
+      crit_3_dt: 'Estados sin puntaje porcentual arbitrario',
+      crit_3_dd: 'El dictamen separa validez de archivo, integridad de datos, metadatos, instrumento, tiempo, grilla espectral, calibración y RFI en estados discretos: <code>PASS</code>, <code>PASS WITH WARNINGS</code>, <code>PARTIALLY USABLE</code>, <code>FAIL</code>, <code>UNKNOWN</code> y <code>NOT EVALUABLE</code>. Si un metadato falta (marco espectral, unidad o escala temporal), se informa explícitamente como <code>UNKNOWN</code> sin sustituirlo.',
+      footer_license: '<strong>radio-observation-validator</strong> · Código fuente y documentación propia dedicados al dominio público bajo <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0 Universal</a> (<a href="LICENSE">texto legal en LICENSE</a>). Las dependencias externas de Python (Astropy, NumPy, SciPy, Pandas, Pydantic, PySide6, pyqtgraph, Typer, Rich) conservan sus licencias originales.',
+      footer_repo: 'Repositorio GitHub'
+    },
+    en: {
+      page_title: 'radio-observation-validator — Radio Astronomy Metrology Inspector',
+      header_lead: 'Technical metrology inspector for single-dish radio astronomy observations',
+      aria_lang: 'Interface language',
+      aria_theme: 'Interface theme',
+      aria_sidebar: 'Observation controls and per-layer status',
+      aria_sections: 'Inspection sheet sections',
+      aria_canvas: 'Spectral and temporal inspection plot',
+      theme_system: 'System',
+      theme_dark: 'Dark',
+      theme_light: 'Light',
+      btn_export_json: 'Export JSON manifest',
+      btn_export_csv: 'Export CSV mask',
+      side_obs: 'Observation',
+      label_catalog: 'Reference case',
+      btn_reset: 'Reset case',
+      side_upload: 'Load local file',
+      dropzone_label: 'Drop a CSV, TSV, or JSON file or choose from disk:',
+      btn_choose_file: 'Choose file…',
+      upload_hint: 'Processed locally in the browser. For FITS/SDFITS files, use the CLI <code>rov validate</code>.',
+      side_rfi: 'RFI profile parameter',
+      label_sigma: 'Local baseline threshold (k·σ<sub>rob</sub>)',
+      sigma_hint: 'Residuals are evaluated against a local rolling median so broad astronomical lines are not flagged as RFI.',
+      side_layers: 'Status by layer',
+      th_layer: 'Layer',
+      th_status: 'Status',
+      side_sections: 'Sections',
+      nav_1: '1. Verdict & statistics',
+      nav_2: '2. Spectral & time profile',
+      nav_3: '3. Audit findings',
+      nav_4: '4. Header & manifest',
+      nav_5: '5. Python CLI & criteria',
+      loading_obs: 'Loading observation…',
+      verdict_caption: 'Scientific readiness',
+      stat_findings: 'Findings',
+      stat_usable: 'Usable channels',
+      stat_sigma: 'Robust dispersion (σ<sub>rob</sub>)',
+      stat_kurtosis: 'Excess kurtosis (K)',
+      stat_rfi: 'Flagged narrowband RFI',
+      stat_hardware: 'Hardware / data integrity',
+      stat_grid: 'Spectral grid',
+      stat_time: 'Time sequence',
+      plot_heading: 'Graphical inspection',
+      plot_mode_legend: 'Plot view',
+      plot_mode_spectrum: 'Spectral profile & RFI mask',
+      plot_mode_time: 'Time intervals (Δt<sub>i</sub>)',
+      plot_init: 'Initializing plot…',
+      leg_observed: 'Observed spectrum',
+      leg_baseline: 'Local rolling median',
+      leg_thresh: 'Threshold baseline + k·σ<sub>rob</sub>',
+      leg_rest: 'Rest frequency ν<sub>0</sub>',
+      leg_rfi: 'Flagged RFI',
+      leg_sat: 'ADC saturation',
+      leg_dead: 'Dead channel',
+      leg_dt: 'Nominal interval Δt<sub>i</sub>',
+      leg_dt_med: 'Median Δt',
+      leg_dt_lim: 'Gap limit (1.5 × Δt<sub>med</sub>)',
+      leg_dt_gap: 'Time gap',
+      leg_dt_back: 'Backward / duplicate',
+      findings_heading: 'Audit findings',
+      filter_cat: 'Category',
+      filter_sev: 'Severity',
+      filter_type: 'Evidence',
+      opt_all: 'All',
+      th_sev: 'Severity',
+      th_type: 'Evidence',
+      th_impact: 'Impact',
+      th_cat: 'Category',
+      th_finding: 'Finding',
+      th_rationale: 'Metrological rationale',
+      meta_heading: 'Header audit & rule sensitivity',
+      meta_note: 'Editable fields let you verify how metrological rules respond to missing (<code>UNKNOWN</code>), out-of-range, or inconsistent values.',
+      meta_legend: 'Identification, pointing, and declared units',
+      meta_telescope: 'Telescope',
+      meta_receiver: 'Receiver',
+      meta_elevation: 'Local elevation (°)',
+      meta_ra: 'Right Ascension RA (°)',
+      meta_dec: 'Declination Dec (°)',
+      meta_int_time: 'Integration τ (s)',
+      meta_frame: 'Spectral frame',
+      meta_time_scale: 'Time scale',
+      meta_intensity_unit: 'Intensity unit',
+      meta_cal_status: 'Calibration level',
+      manifest_summary: 'View full observation manifest (JSON)',
+      cli_heading: 'Python CLI usage & evaluation criteria',
+      cli_intro: 'The web inspector operates locally in the browser on CSV/TSV tables and JSON files. To validate real <strong>FITS / SDFITS</strong> files (checking HDUs, binary tables, and SHA-256 hashes), use the <code>radio-observation-validator</code> Python package:',
+      cli_snippet: 'pip install radio-observation-validator\n\n# Audit an SDFITS, FITS, or CSV observation\nrov validate observation.sdfits\n\n# Run demo with controlled synthetic faults (time gap and dead channels)\nrov demo',
+      criteria_heading: 'Applied metrological criteria',
+      crit_1_dt: 'Local rolling-median residual and robust dispersion (σ<sub>rob</sub>)',
+      crit_1_dd: 'For each channel <em>i</em>, a local baseline <em>b<sub>i</sub></em> is estimated via rolling median over a bounded odd window of finite non-zero channels. From the residual <em>r<sub>i</sub> = y<sub>i</sub> − b<sub>i</sub></em>, MAD = median(|<em>r<sub>i</sub></em> − median(<em>r</em>)|) and σ<sub>rob</sub> = 1.4826 × MAD are computed. A channel is flagged as narrowband RFI when <em>r<sub>i</sub></em> &gt; <em>k</em> · σ<sub>rob</sub>. This prevents broad astronomical lines (such as H I 21 cm) from being misclassified as interference.',
+      crit_2_dt: 'Residual excess kurtosis (K)',
+      crit_2_dd: 'Computed as <em>K = M<sub>4</sub> / M<sub>2</sub><sup>2</sup> − 3</em> on spectral residuals. For ideal Gaussian thermal noise <em>K ≈ 0</em>; values <em>K &gt; 4.0</em> indicate heavy tails consistent with impulsive carriers or nonlinear clipping.',
+      crit_3_dt: 'Discrete states without arbitrary percentage scores',
+      crit_3_dd: 'The verdict separates file validity, data integrity, metadata, instrument, time, spectral grid, calibration, and RFI into discrete states: <code>PASS</code>, <code>PASS WITH WARNINGS</code>, <code>PARTIALLY USABLE</code>, <code>FAIL</code>, <code>UNKNOWN</code>, and <code>NOT EVALUABLE</code>. Missing metadata (spectral frame, unit, or time scale) is reported explicitly as <code>UNKNOWN</code> without silent substitution.',
+      footer_license: '<strong>radio-observation-validator</strong> · Original source code and documentation dedicated to the public domain under <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0 Universal</a> (<a href="LICENSE">legal text in LICENSE</a>). External Python dependencies (Astropy, NumPy, SciPy, Pandas, Pydantic, PySide6, pyqtgraph, Typer, Rich) retain their original licenses.',
+      footer_repo: 'GitHub Repository'
+    }
+  };
+
+
   function stateSlug(state) {
     return String(state || 'UNKNOWN').toLowerCase().replace(/\s+/g, '-');
   }
@@ -145,7 +343,9 @@
       this.filterSeverity = 'ALL';
       this.filterType = 'ALL';
       this.themeChoice = 'system';
+      this.lang = 'es';
 
+      this._initLanguage();
       this._initTheme();
       this._initCatalog();
       this._bindEvents();
@@ -155,6 +355,84 @@
       }
     }
 
+    _initLanguage() {
+      let saved = 'es';
+      try {
+        const raw = window.localStorage.getItem('rov-lang');
+        if (raw === 'es' || raw === 'en') saved = raw;
+      } catch (e) {
+        saved = 'es';
+      }
+      this.setLanguage(saved, false);
+
+      document.querySelectorAll('.lang-btn[data-lang-choice]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          this.setLanguage(btn.dataset.langChoice, true);
+        });
+      });
+    }
+
+    setLanguage(choice, persist = true) {
+      const valid = choice === 'en' ? 'en' : 'es';
+      this.lang = valid;
+      document.documentElement.lang = valid;
+      this.engine.setLanguage(valid);
+      this.plotter.setLanguage(valid);
+
+      if (persist) {
+        try {
+          window.localStorage.setItem('rov-lang', valid);
+        } catch (e) {
+          // Ignore storage restrictions
+        }
+      }
+
+      document.querySelectorAll('.lang-btn[data-lang-choice]').forEach((btn) => {
+        btn.setAttribute('aria-pressed', btn.dataset.langChoice === valid ? 'true' : 'false');
+      });
+
+      const dict = I18N[valid] || I18N.es;
+      document.title = dict.page_title;
+
+      document.querySelectorAll('[data-i18n]').forEach((el) => {
+        const k = el.getAttribute('data-i18n');
+        if (dict[k] !== undefined) el.textContent = dict[k];
+      });
+      document.querySelectorAll('[data-i18n-html]').forEach((el) => {
+        const k = el.getAttribute('data-i18n-html');
+        if (dict[k] !== undefined) el.innerHTML = dict[k];
+      });
+      document.querySelectorAll('[data-i18n-aria]').forEach((el) => {
+        const k = el.getAttribute('data-i18n-aria');
+        if (dict[k] !== undefined) el.setAttribute('aria-label', dict[k]);
+      });
+
+      this._refreshCatalogLabels();
+      if (this.currentObs) {
+        this._syncObsHeaderText();
+        this.runValidation();
+      }
+    }
+
+    _refreshCatalogLabels() {
+      const select = document.getElementById('catalogSelect');
+      if (!select || !window.ROVCatalog) return;
+      Array.from(select.options).forEach((opt) => {
+        const found = window.ROVCatalog.find((c) => c.id === opt.value);
+        if (found) {
+          opt.textContent = this.lang === 'en' ? (found.shortLabel_en || found.shortLabel) : found.shortLabel;
+        }
+      });
+    }
+
+    _syncObsHeaderText() {
+      if (!this.currentObs) return;
+      const obsNameEl = document.getElementById('obsName');
+      const obsDescEl = document.getElementById('obsDesc');
+      const isEn = this.lang === 'en';
+      if (obsNameEl) obsNameEl.textContent = isEn ? (this.currentObs.name_en || this.currentObs.name) : this.currentObs.name;
+      if (obsDescEl) obsDescEl.textContent = isEn ? (this.currentObs.description_en || this.currentObs.description || '') : (this.currentObs.description || '');
+    }
     _initTheme() {
       let saved = 'system';
       try {
@@ -217,7 +495,7 @@
       window.ROVCatalog.forEach((obs) => {
         const opt = document.createElement('option');
         opt.value = obs.id;
-        opt.textContent = obs.shortLabel;
+        opt.textContent = this.lang === 'en' ? (obs.shortLabel_en || obs.shortLabel) : obs.shortLabel;
         select.appendChild(opt);
       });
 
@@ -402,10 +680,7 @@
         select.value = obs.id;
       }
 
-      const obsNameEl = document.getElementById('obsName');
-      const obsDescEl = document.getElementById('obsDesc');
-      if (obsNameEl) obsNameEl.textContent = clone.name;
-      if (obsDescEl) obsDescEl.textContent = clone.description || '';
+      this._syncObsHeaderText();
 
       this._syncMetadataForm(clone.metadata);
       this.runValidation();
@@ -510,12 +785,12 @@
       setTxt(
         'statSigma',
         Number.isFinite(a.robustSigma)
-          ? `${a.robustSigma.toFixed(3)} ${unitStr === 'UNKNOWN' ? 'u.a.' : unitStr}`
+          ? `${a.robustSigma.toFixed(3)} ${unitStr === 'UNKNOWN' ? (this.lang === 'en' ? 'a.u.' : 'u.a.') : unitStr}`
           : 'NOT EVALUABLE'
       );
       setTxt('statKurtosis', Number.isFinite(a.kurtosis) ? a.kurtosis.toFixed(2) : 'NOT EVALUABLE');
       setTxt('statRfi', `${a.flaggedIndices.length} ch (${a.rfiPercentage.toFixed(1)} %)`);
-      setTxt('statHardware', `${a.deadChannels.length} muertos / ${a.satChannels.length} sat. ADC / ${integ.nanInfIntensityCount} NaN`);
+      setTxt('statHardware', this.lang === 'en' ? `${a.deadChannels.length} dead / ${a.satChannels.length} ADC sat. / ${integ.nanInfIntensityCount} NaN` : `${a.deadChannels.length} muertos / ${a.satChannels.length} sat. ADC / ${integ.nanInfIntensityCount} NaN`);
       setTxt(
         'statGrid',
         g.evaluable && Number.isFinite(g.medianDfHz)
@@ -525,7 +800,7 @@
       setTxt(
         'statTime',
         t.evaluable && Number.isFinite(t.medianDtSec)
-          ? `Δt = ${t.medianDtSec.toFixed(2)} s (MAD ${t.madDtSec.toFixed(3)} s, ${t.gapIndices.length} huecos)`
+          ? this.lang === 'en' ? `Δt = ${t.medianDtSec.toFixed(2)} s (MAD ${t.madDtSec.toFixed(3)} s, ${t.gapIndices.length} gaps)` : `Δt = ${t.medianDtSec.toFixed(2)} s (MAD ${t.madDtSec.toFixed(3)} s, ${t.gapIndices.length} huecos)`
           : 'NOT EVALUABLE'
       );
     }
@@ -566,7 +841,7 @@
       });
 
       if (countEl) {
-        countEl.textContent = `Mostrando ${filtered.length} de ${this.currentFindings.length} hallazgos`;
+        countEl.textContent = this.lang === 'en' ? `Showing ${filtered.length} of ${this.currentFindings.length} findings` : `Mostrando ${filtered.length} de ${this.currentFindings.length} hallazgos`;
       }
 
       tbody.innerHTML = '';
@@ -576,8 +851,8 @@
         td.colSpan = 6;
         td.className = 'empty-row';
         td.textContent = this.currentFindings.length === 0
-          ? 'Sin hallazgos registrados para el perfil actual.'
-          : 'Ningún hallazgo coincide con los filtros activos.';
+          ? (this.lang === 'en' ? 'No findings recorded for the current profile.' : 'Sin hallazgos registrados para el perfil actual.')
+          : (this.lang === 'en' ? 'No findings match the active filters.' : 'Ningún hallazgo coincide con los filtros activos.');
         tr.appendChild(td);
         tbody.appendChild(tr);
         return;
@@ -775,12 +1050,12 @@
           }
 
           if (statusEl) {
-            statusEl.textContent = `Cargado: ${file.name} (${obs.freqsHz.length} canales).`;
+            statusEl.textContent = this.lang === 'en' ? `Loaded: ${file.name} (${obs.freqsHz.length} channels).` : `Cargado: ${file.name} (${obs.freqsHz.length} canales).`;
           }
           this.loadObservation(obs);
         } catch (err) {
           if (statusEl) {
-            statusEl.textContent = `Error al leer ${file.name}: ${err.message}`;
+            statusEl.textContent = this.lang === 'en' ? `Error reading ${file.name}: ${err.message}` : `Error al leer ${file.name}: ${err.message}`;
           }
         }
       };

@@ -57,6 +57,15 @@
   class ROVEngine {
     constructor() {
       this.constants = CONSTANTS;
+      this.lang = 'es';
+    }
+
+    setLanguage(lang) {
+      this.lang = lang === 'en' ? 'en' : 'es';
+    }
+
+    _tr(es, en) {
+      return this.lang === 'en' ? en : es;
     }
 
     /**
@@ -89,8 +98,8 @@
           category: 'FILE',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: `Se detectaron ${obs.parseInfo.malformedRows} filas malformadas o incompletas al leer el archivo de entrada.`,
-          rationale: 'Filas con número incorrecto de columnas o valores no numéricos comprometen la integridad de carga.'
+          description: this._tr(`Se detectaron ${obs.parseInfo.malformedRows} filas malformadas o incompletas al leer el archivo de entrada.`, `Detected ${obs.parseInfo.malformedRows} malformed or incomplete rows while reading the input file.`),
+          rationale: this._tr('Filas con número incorrecto de columnas o valores no numéricos comprometen la integridad de carga.', 'Rows with incorrect column counts or non-numeric values compromise ingestion integrity.')
         });
       }
 
@@ -101,8 +110,8 @@
           category: 'DATA',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Desajuste dimensional entre eje espectral (${freqs.length}) e intensidades (${ints.length}).`,
-          rationale: 'No puede establecerse correspondencia biunívoca canal-frecuencia.'
+          description: this._tr(`Desajuste dimensional entre eje espectral (${freqs.length}) e intensidades (${ints.length}).`, `Dimensional mismatch between spectral axis (${freqs.length}) and intensities (${ints.length}).`),
+          rationale: this._tr('No puede establecerse correspondencia biunívoca canal-frecuencia.', 'A one-to-one channel-to-frequency mapping cannot be established.')
         });
       }
 
@@ -113,8 +122,8 @@
           category: 'DATA',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Número insuficiente de canales válidos (${n} < 4) para evaluación estadística.`,
-          rationale: 'Los estimadores robustos de dispersión y continuidad requieren una serie espectral mínima.'
+          description: this._tr(`Número insuficiente de canales válidos (${n} < 4) para evaluación estadística.`, `Insufficient valid channels (${n} < 4) for statistical evaluation.`),
+          rationale: this._tr('Los estimadores robustos de dispersión y continuidad requieren una serie espectral mínima.', 'Robust dispersion and continuity estimators require a minimum spectral series.')
         });
       }
 
@@ -125,8 +134,8 @@
           category: 'DATA',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `El eje de frecuencias contiene ${nanInfFreqCount} valores NaN o Inf.`,
-          rationale: 'La escala espectral debe ser finita en todos los canales.'
+          description: this._tr(`El eje de frecuencias contiene ${nanInfFreqCount} valores NaN o Inf.`, `Frequency axis contains ${nanInfFreqCount} NaN or Inf values.`),
+          rationale: this._tr('La escala espectral debe ser finita en todos los canales.', 'The spectral scale must be finite across all channels.')
         });
       }
 
@@ -139,8 +148,8 @@
           category: 'DATA',
           severity: severe ? 'ERROR' : 'WARNING',
           impact: severe ? 'BLOCKING' : 'LOCALIZED',
-          description: `Se detectaron ${nanInfIntensityCount} muestras NaN/Inf (${pct.toFixed(2)} % de los canales).`,
-          rationale: 'Las muestras no finitas no se eliminan ni interpolan silenciosamente; deben enmascararse explícitamente.',
+          description: this._tr(`Se detectaron ${nanInfIntensityCount} muestras NaN/Inf (${pct.toFixed(2)} % de los canales).`, `Detected ${nanInfIntensityCount} NaN/Inf samples (${pct.toFixed(2)} % of channels).`),
+          rationale: this._tr('Las muestras no finitas no se eliminan ni interpolan silenciosamente; deben enmascararse explícitamente.', 'Non-finite samples are never silently dropped or interpolated; they must be explicitly masked.'),
           affected_channels: nonFiniteIndices
         });
       }
@@ -169,8 +178,8 @@
           category: 'METADATA',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: 'Identificador de observación (OBS_ID) ausente o vacío.',
-          rationale: 'Imprescindible para trazabilidad, archivo y reproducibilidad.'
+          description: this._tr('Identificador de observación (OBS_ID) ausente o vacío.', 'Observation identifier (OBS_ID) is missing or empty.'),
+          rationale: this._tr('Imprescindible para trazabilidad, archivo y reproducibilidad.', 'Essential for traceability, archiving, and reproducibility.')
         });
       }
 
@@ -182,8 +191,8 @@
           category: 'INSTRUMENT',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Telescopio / instrumento no declarado (UNKNOWN).',
-          rationale: 'Sin identificación del instrumento no es verificable la respuesta de haz, ganancia K/Jy ni apertura.'
+          description: this._tr('Telescopio / instrumento no declarado (UNKNOWN).', 'Telescope / instrument not declared (UNKNOWN).'),
+          rationale: this._tr('Sin identificación del instrumento no es verificable la respuesta de haz, ganancia K/Jy ni apertura.', 'Without instrument identification, beam response, K/Jy gain, and aperture cannot be verified.')
         });
       }
 
@@ -196,8 +205,8 @@
           category: 'METADATA',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Marco de referencia espectral no declarado (UNKNOWN). No se puede validar la escala de velocidades.',
-          rationale: 'Sin marco declarado (LSRK, TOPOCENT, BARYCENT, etc.) las conversiones Doppler y el apilado entre épocas son inválidos.'
+          description: this._tr('Marco de referencia espectral no declarado (UNKNOWN). No se puede validar la escala de velocidades.', 'Spectral reference frame not declared (UNKNOWN). Velocity scale cannot be validated.'),
+          rationale: this._tr('Sin marco declarado (LSRK, TOPOCENT, BARYCENT, etc.) las conversiones Doppler y el apilado entre épocas son inválidos.', 'Without a declared frame (LSRK, TOPOCENT, BARYCENT, etc.), Doppler conversions and multi-epoch stacking are invalid.')
         });
       }
 
@@ -210,8 +219,8 @@
           category: 'FREQUENCY',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Unidad del eje de frecuencia no declarada en el archivo fuente (UNKNOWN).',
-          rationale: 'No debe adivinarse silenciosamente si la columna está en Hz, kHz, MHz o GHz.'
+          description: this._tr('Unidad del eje de frecuencia no declarada en el archivo fuente (UNKNOWN).', 'Frequency axis unit not declared in source file (UNKNOWN).'),
+          rationale: this._tr('No debe adivinarse silenciosamente si la columna está en Hz, kHz, MHz o GHz.', 'Whether the column is in Hz, kHz, MHz, or GHz must not be silently guessed.')
         });
       }
 
@@ -225,8 +234,8 @@
           category: 'CALIBRATION',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Unidad de intensidad no declarada (UNKNOWN).',
-          rationale: 'Sin unidad física explícita (ADU, counts, K, Jy, dBm) no se pueden comparar amplitudes ni inferir temperaturas.'
+          description: this._tr('Unidad de intensidad no declarada (UNKNOWN).', 'Intensity unit not declared (UNKNOWN).'),
+          rationale: this._tr('Sin unidad física explícita (ADU, counts, K, Jy, dBm) no se pueden comparar amplitudes ni inferir temperaturas.', 'Without an explicit physical unit (ADU, counts, K, Jy, dBm), amplitudes cannot be compared or temperatures inferred.')
         });
       }
 
@@ -237,8 +246,8 @@
           category: 'CALIBRATION',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Nivel de calibración no declarado (UNKNOWN).',
-          rationale: 'El flujo de análisis requiere conocer si los datos son cuentas crudas, potencia relativa o escala calibrada.'
+          description: this._tr('Nivel de calibración no declarado (UNKNOWN).', 'Calibration level not declared (UNKNOWN).'),
+          rationale: this._tr('El flujo de análisis requiere conocer si los datos son cuentas crudas, potencia relativa o escala calibrada.', 'The analysis workflow must know whether data are raw counts, relative power, or calibrated scale.')
         });
       } else if (intUnit === 'K' && (calStatus === 'RAW_COUNTS' || calStatus === 'UNCALIBRATED' || calStatus === 'RELATIVE')) {
         findings.push({
@@ -247,8 +256,8 @@
           category: 'CALIBRATION',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Inconsistencia metrológica: unidad declarada en Kelvin (K) con nivel de calibración ${calStatus}.`,
-          rationale: 'Sólo corresponde reportar temperaturas en K si existe calibración radiométrica válida.'
+          description: this._tr(`Inconsistencia metrológica: unidad declarada en Kelvin (K) con nivel de calibración ${calStatus}.`, `Metrological inconsistency: unit declared as Kelvin (K) with calibration status ${calStatus}.`),
+          rationale: this._tr('Sólo corresponde reportar temperaturas en K si existe calibración radiométrica válida.', 'Reporting temperatures in K is only valid with radiometric calibration.')
         });
       }
 
@@ -261,8 +270,8 @@
           category: 'TIME',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Escala temporal no declarada (UNKNOWN; no se asume UTC).',
-          rationale: 'Sin escala explícita (UTC, TAI, GPS o tiempo relativo) las correcciones baricéntricas y efemérides no son evaluables.'
+          description: this._tr('Escala temporal no declarada (UNKNOWN; no se asume UTC).', 'Time scale not declared (UNKNOWN; UTC is not assumed).'),
+          rationale: this._tr('Sin escala explícita (UTC, TAI, GPS o tiempo relativo) las correcciones baricéntricas y efemérides no son evaluables.', 'Without an explicit time scale (UTC, TAI, GPS, or relative), barycentric corrections and ephemerides cannot be evaluated.')
         });
       }
 
@@ -278,8 +287,8 @@
           category: 'POINTING',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: 'Coordenadas celestes de apuntamiento (RA/Dec o l/b) no declaradas (UNKNOWN).',
-          rationale: 'Sin coordenadas no es posible asociar la fuente ni verificar la proyección Doppler LSR/baricéntrica.'
+          description: this._tr('Coordenadas celestes de apuntamiento (RA/Dec o l/b) no declaradas (UNKNOWN).', 'Celestial pointing coordinates (RA/Dec or l/b) not declared (UNKNOWN).'),
+          rationale: this._tr('Sin coordenadas no es posible asociar la fuente ni verificar la proyección Doppler LSR/baricéntrica.', 'Without coordinates, source association and LSR/barycentric Doppler projection cannot be verified.')
         });
       } else {
         if (Number.isFinite(target.ra_deg) && (target.ra_deg < 0.0 || target.ra_deg >= 360.0)) {
@@ -289,8 +298,8 @@
             category: 'POINTING',
             severity: 'ERROR',
             impact: 'BLOCKING',
-            description: `Ascensión Recta fuera de dominio: RA = ${target.ra_deg}° (rango válido [0°, 360°)).`,
-            rationale: 'Coordenada ecuatorial incompatible con ICRS/J2000.'
+            description: this._tr(`Ascensión Recta fuera de dominio: RA = ${target.ra_deg}° (rango válido [0°, 360°)).`, `Right Ascension out of bounds: RA = ${target.ra_deg}° (valid range [0°, 360°)).`),
+            rationale: this._tr('Coordenada ecuatorial incompatible con ICRS/J2000.', 'Equatorial coordinate incompatible with ICRS/J2000.')
           });
         }
         if (Number.isFinite(target.dec_deg) && (target.dec_deg < -90.0 || target.dec_deg > 90.0)) {
@@ -300,8 +309,8 @@
             category: 'POINTING',
             severity: 'ERROR',
             impact: 'BLOCKING',
-            description: `Declinación fuera de dominio: Dec = ${target.dec_deg}° (rango válido [-90°, +90°]).`,
-            rationale: 'Coordenada ecuatorial físicamente imposible.'
+            description: this._tr(`Declinación fuera de dominio: Dec = ${target.dec_deg}° (rango válido [-90°, +90°]).`, `Declination out of bounds: Dec = ${target.dec_deg}° (valid range [-90°, +90°]).`),
+            rationale: this._tr('Coordenada ecuatorial físicamente imposible.', 'Physically impossible equatorial coordinate.')
           });
         }
       }
@@ -314,8 +323,8 @@
           category: 'POINTING',
           severity: 'INFO',
           impact: 'INFORMATIONAL',
-          description: 'Elevación local sobre el horizonte no declarada (UNKNOWN).',
-          rationale: 'No puede evaluarse contaminación por spillover terrestre u opacidad atmosférica.'
+          description: this._tr('Elevación local sobre el horizonte no declarada (UNKNOWN).', 'Local elevation above horizon not declared (UNKNOWN).'),
+          rationale: this._tr('No puede evaluarse contaminación por spillover terrestre u opacidad atmosférica.', 'Ground spillover contamination or atmospheric opacity cannot be evaluated.')
         });
       } else if (m.elevation_deg < 0.0) {
         findings.push({
@@ -324,8 +333,8 @@
           category: 'POINTING',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Elevación por debajo del horizonte local: ${m.elevation_deg.toFixed(1)}° (< 0°).`,
-          rationale: 'El haz apunta al terreno; la observación carece de validez astronómica.'
+          description: this._tr(`Elevación por debajo del horizonte local: ${m.elevation_deg.toFixed(1)}° (< 0°).`, `Elevation below local horizon: ${m.elevation_deg.toFixed(1)}° (< 0°).`),
+          rationale: this._tr('El haz apunta al terreno; la observación carece de validez astronómica.', 'The beam points at the ground; the observation has no astronomical validity.')
         });
       } else if (m.elevation_deg < CONSTANTS.LOW_ELEVATION_DEG) {
         findings.push({
@@ -334,8 +343,8 @@
           category: 'POINTING',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: `Elevación baja sobre el horizonte: ${m.elevation_deg.toFixed(1)}° (< ${CONSTANTS.LOW_ELEVATION_DEG}°).`,
-          rationale: 'Aumenta la opacidad troposférica, la refracción y el ruido térmico por spillover del terreno.'
+          description: this._tr(`Elevación baja sobre el horizonte: ${m.elevation_deg.toFixed(1)}° (< ${CONSTANTS.LOW_ELEVATION_DEG}°).`, `Low elevation above horizon: ${m.elevation_deg.toFixed(1)}° (< ${CONSTANTS.LOW_ELEVATION_DEG}°).`),
+          rationale: this._tr('Aumenta la opacidad troposférica, la refracción y el ruido térmico por spillover del terreno.', 'Increases tropospheric opacity, refraction, and thermal ground spillover noise.')
         });
       }
 
@@ -347,8 +356,8 @@
           category: 'TIME',
           severity: 'INFO',
           impact: 'INFORMATIONAL',
-          description: 'Tiempo de integración por muestra no declarado (UNKNOWN).',
-          rationale: 'Necesario para contraste con la ecuación radiométrica y detección de pérdidas.'
+          description: this._tr('Tiempo de integración por muestra no declarado (UNKNOWN).', 'Per-sample integration time not declared (UNKNOWN).'),
+          rationale: this._tr('Necesario para contraste con la ecuación radiométrica y detección de pérdidas.', 'Required for radiometer equation cross-checks and dropout detection.')
         });
       } else if (m.integration_time_s <= 0.0) {
         findings.push({
@@ -357,8 +366,8 @@
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Tiempo de integración no positivo: ${m.integration_time_s} s.`,
-          rationale: 'Viola la definición física de exposición radiométrica.'
+          description: this._tr(`Tiempo de integración no positivo: ${m.integration_time_s} s.`, `Non-positive integration time: ${m.integration_time_s} s.`),
+          rationale: this._tr('Viola la definición física de exposición radiométrica.', 'Violates the physical definition of radiometric exposure.')
         });
       }
 
@@ -410,8 +419,8 @@
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Se detectaron ${backwardIndices.length} saltos temporales retrógrados (Δt < 0) en los índices [${backwardIndices.join(', ')}].`,
-          rationale: 'Las marcas temporales deben ser estrictamente crecientes; un retroceso indica corrupción de reloj o mezcla de escaneos.',
+          description: this._tr(`Se detectaron ${backwardIndices.length} saltos temporales retrógrados (Δt < 0) en los índices [${backwardIndices.join(', ')}].`, `Detected ${backwardIndices.length} backward time jumps (Δt < 0) at indices [${backwardIndices.join(', ')}].`),
+          rationale: this._tr('Las marcas temporales deben ser estrictamente crecientes; un retroceso indica corrupción de reloj o mezcla de escaneos.', 'Timestamps must be strictly increasing; backward steps indicate clock corruption or mixed scans.'),
           affected_integrations: backwardIndices
         });
       }
@@ -423,8 +432,8 @@
           category: 'TIME',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Se detectaron ${duplicateIndices.length} marcas temporales duplicadas consecutivas (Δt = 0).`,
-          rationale: 'Impide establecer el orden causal y la duración efectiva de cada integración.',
+          description: this._tr(`Se detectaron ${duplicateIndices.length} marcas temporales duplicadas consecutivas (Δt = 0).`, `Detected ${duplicateIndices.length} consecutive duplicate timestamps (Δt = 0).`),
+          rationale: this._tr('Impide establecer el orden causal y la duración efectiva de cada integración.', 'Prevents establishing causal ordering and effective integration duration.'),
           affected_integrations: duplicateIndices
         });
       }
@@ -444,8 +453,8 @@
             category: 'TIME',
             severity: 'WARNING',
             impact: 'LOCALIZED',
-            description: `Se detectaron ${gapIndices.length} huecos temporales > 1.5 × Δt_mediano (máximo ${maxGap.toFixed(2)} s frente a mediana ${medianDtSec.toFixed(2)} s).`,
-            rationale: 'Las integraciones separadas por un hueco no deben tratarse como adyacentes en análisis continuos.',
+            description: this._tr(`Se detectaron ${gapIndices.length} huecos temporales > 1.5 × Δt_mediano (máximo ${maxGap.toFixed(2)} s frente a mediana ${medianDtSec.toFixed(2)} s).`, `Detected ${gapIndices.length} temporal gaps > 1.5 × median Δt (max ${maxGap.toFixed(2)} s vs. median ${medianDtSec.toFixed(2)} s).`),
+            rationale: this._tr('Las integraciones separadas por un hueco no deben tratarse como adyacentes en análisis continuos.', 'Integrations separated by a gap must not be treated as adjacent in continuous analyses.'),
             affected_integrations: gapIndices
           });
         }
@@ -509,8 +518,8 @@
           category: 'FREQUENCY',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Se detectaron ${duplicateIndices.length} canales de frecuencia duplicados (Δν = 0 Hz).`,
-          rationale: 'Rompe la monotonicidad del eje espectral.',
+          description: this._tr(`Se detectaron ${duplicateIndices.length} canales de frecuencia duplicados (Δν = 0 Hz).`, `Detected ${duplicateIndices.length} duplicate frequency channels (Δν = 0 Hz).`),
+          rationale: this._tr('Rompe la monotonicidad del eje espectral.', 'Breaks spectral axis monotonicity.'),
           affected_channels: duplicateIndices
         });
       }
@@ -522,8 +531,8 @@
           category: 'FREQUENCY',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `El eje de frecuencias cambia de sentido en ${reversals.length} transiciones.`,
-          rationale: 'Una grilla espectral válida debe ser estrictamente creciente o estrictamente decreciente.',
+          description: this._tr(`El eje de frecuencias cambia de sentido en ${reversals.length} transiciones.`, `Frequency axis reverses direction at ${reversals.length} transitions.`),
+          rationale: this._tr('Una grilla espectral válida debe ser estrictamente creciente o estrictamente decreciente.', 'A valid spectral grid must be strictly increasing or strictly decreasing.'),
           affected_channels: reversals
         });
       }
@@ -543,8 +552,8 @@
           category: 'FREQUENCY',
           severity: 'WARNING',
           impact: 'LOCALIZED',
-          description: `Grilla espectral no uniforme: ${stepAnomalies.length} pasos difieren del espaciado mediano (${(medianDfHz / 1e3).toFixed(3)} kHz).`,
-          rationale: 'Los algoritmos de correlación, remuestreo y ajuste espectral asumen canales equidistantes.',
+          description: this._tr(`Grilla espectral no uniforme: ${stepAnomalies.length} pasos difieren del espaciado mediano (${(medianDfHz / 1e3).toFixed(3)} kHz).`, `Non-uniform spectral grid: ${stepAnomalies.length} steps deviate from median spacing (${(medianDfHz / 1e3).toFixed(3)} kHz).`),
+          rationale: this._tr('Los algoritmos de correlación, remuestreo y ajuste espectral asumen canales equidistantes.', 'Correlation, resampling, and spectral fitting algorithms assume equidistant channels.'),
           affected_channels: stepAnomalies
         });
       }
@@ -572,7 +581,7 @@
       const findings = [];
       const unitLabel = metadata && metadata.intensity_unit && metadata.intensity_unit !== 'UNKNOWN'
         ? metadata.intensity_unit
-        : 'u.a.';
+        : (this.lang === 'en' ? 'a.u.' : 'u.a.');
 
       if (n < 8) {
         return {
@@ -732,8 +741,8 @@
           category: 'INSTRUMENT',
           severity: pctDead > 15.0 ? 'ERROR' : 'WARNING',
           impact: pctDead > 15.0 ? 'BLOCKING' : 'LOCALIZED',
-          description: `Se detectaron ${deadChannels.length} canales muertos (${pctDead.toFixed(1)} %; amplitud exactamente nula).`,
-          rationale: 'Los canales sin señal o desconectados en bordes de banda deben enmascararse antes de integrar o ajustar línea base.',
+          description: this._tr(`Se detectaron ${deadChannels.length} canales muertos (${pctDead.toFixed(1)} %; amplitud exactamente nula).`, `Detected ${deadChannels.length} dead channels (${pctDead.toFixed(1)} %; exactly zero amplitude).`),
+          rationale: this._tr('Los canales sin señal o desconectados en bordes de banda deben enmascararse antes de integrar o ajustar línea base.', 'Zero-signal or disconnected band-edge channels must be masked before integration or baseline fitting.'),
           affected_channels: deadChannels
         });
       }
@@ -747,8 +756,8 @@
           category: 'SATURATION',
           severity: 'ERROR',
           impact: 'BLOCKING',
-          description: `Recorte plano (clipping de ADC) en ${satChannels.length} canales contiguos (${fStart} – ${fEnd}, nivel techo ${maxVal.toFixed(2)} ${unitLabel}).`,
-          rationale: 'La saturación del conversor A/D introduce intermodulación no lineal que invalida la calibración de potencia de la banda.',
+          description: this._tr(`Recorte plano (clipping de ADC) en ${satChannels.length} canales contiguos (${fStart} – ${fEnd}, nivel techo ${maxVal.toFixed(2)} ${unitLabel}).`, `Flat clipping (ADC saturation) across ${satChannels.length} contiguous channels (${fStart} – ${fEnd}, ceiling ${maxVal.toFixed(2)} ${unitLabel}).`),
+          rationale: this._tr('La saturación del conversor A/D introduce intermodulación no lineal que invalida la calibración de potencia de la banda.', 'A/D converter saturation introduces nonlinear intermodulation that invalidates band power calibration.'),
           affected_channels: satChannels
         });
       }
@@ -762,8 +771,8 @@
           category: 'RFI',
           severity: severe ? 'ERROR' : 'WARNING',
           impact: severe ? 'BLOCKING' : 'LOCALIZED',
-          description: `Se marcaron ${flaggedIndices.length} canales (${rfiPercentage.toFixed(1)} %) por encima de línea base local + ${sigmaThreshold.toFixed(1)}σ_rob (σ_rob = ${robustSigma.toFixed(3)} ${unitLabel}).`,
-          rationale: 'Excesos locales angostos respecto de la mediana móvil indican portadoras estrechas o impulsos candidatos a RFI.',
+          description: this._tr(`Se marcaron ${flaggedIndices.length} canales (${rfiPercentage.toFixed(1)} %) por encima de línea base local + ${sigmaThreshold.toFixed(1)}σ_rob (σ_rob = ${robustSigma.toFixed(3)} ${unitLabel}).`, `Flagged ${flaggedIndices.length} channels (${rfiPercentage.toFixed(1)} %) above local baseline + ${sigmaThreshold.toFixed(1)}σ_rob (σ_rob = ${robustSigma.toFixed(3)} ${unitLabel}).`),
+          rationale: this._tr('Excesos locales angostos respecto de la mediana móvil indican portadoras estrechas o impulsos candidatos a RFI.', 'Narrow local excesses above the rolling median indicate narrowband carriers or RFI candidate spikes.'),
           affected_channels: flaggedIndices
         });
       }
@@ -775,8 +784,8 @@
           category: 'RFI',
           severity: 'WARNING',
           impact: 'DEGRADING',
-          description: `Exceso de curtosis en residuos espectrales elevado: K = ${kurtosis.toFixed(2)} (> 4.0).`,
-          rationale: 'Los residuos se desvían significativamente de una distribución térmica gaussiana (K ≈ 0), consistente con picos impulsivos o recorte.'
+          description: this._tr(`Exceso de curtosis en residuos espectrales elevado: K = ${kurtosis.toFixed(2)} (> 4.0).`, `Elevated spectral residual excess kurtosis: K = ${kurtosis.toFixed(2)} (> 4.0).`),
+          rationale: this._tr('Los residuos se desvían significativamente de una distribución térmica gaussiana (K ≈ 0), consistente con picos impulsivos o recorte.', 'Residuals deviate significantly from Gaussian thermal noise (K ≈ 0), consistent with impulsive spikes or clipping.')
         });
       }
 
@@ -828,17 +837,17 @@
       const layers = [
         {
           key: 'FILE',
-          label: 'Validez de archivo',
+          label: this._tr('Validez de archivo', 'File validity'),
           status: statusFor(['FILE'])
         },
         {
           key: 'DATA',
-          label: 'Integridad de datos',
+          label: this._tr('Integridad de datos', 'Data integrity'),
           status: statusFor(['DATA'])
         },
         {
           key: 'METADATA',
-          label: 'Metadatos y apuntamiento',
+          label: this._tr('Metadatos y apuntamiento', 'Metadata & pointing'),
           status: statusFor(
             ['METADATA', 'POINTING'],
             () => (m.spectral_frame || 'UNKNOWN') === 'UNKNOWN' ||
@@ -847,7 +856,7 @@
         },
         {
           key: 'INSTRUMENT',
-          label: 'Consistencia instrumental',
+          label: this._tr('Consistencia instrumental', 'Instrument consistency'),
           status: statusFor(
             ['INSTRUMENT', 'SATURATION'],
             () => !m.telescope || m.telescope === 'UNKNOWN'
@@ -855,7 +864,7 @@
         },
         {
           key: 'TIME',
-          label: 'Consistencia temporal',
+          label: this._tr('Consistencia temporal', 'Time consistency'),
           status: statusFor(
             ['TIME'],
             () => (m.time_scale || 'UNKNOWN') === 'UNKNOWN',
@@ -864,7 +873,7 @@
         },
         {
           key: 'SPECTRAL',
-          label: 'Consistencia espectral',
+          label: this._tr('Consistencia espectral', 'Spectral consistency'),
           status: statusFor(
             ['FREQUENCY'],
             () => (m.freq_unit || 'UNKNOWN') === 'UNKNOWN',
@@ -873,7 +882,7 @@
         },
         {
           key: 'CALIBRATION',
-          label: 'Calibración y unidades',
+          label: this._tr('Calibración y unidades', 'Calibration & units'),
           status: statusFor(
             ['CALIBRATION'],
             () => (m.calibration_status || 'UNKNOWN') === 'UNKNOWN' || (m.intensity_unit || 'UNKNOWN') === 'UNKNOWN'
@@ -881,7 +890,7 @@
         },
         {
           key: 'RFI',
-          label: 'Calidad / RFI estrecha',
+          label: this._tr('Calidad / RFI estrecha', 'Quality / narrowband RFI'),
           status: statusFor(['RFI'], null, integrity.channelCount >= 8)
         }
       ];
@@ -894,22 +903,22 @@
       const unknownLayerCount = layers.filter((l) => l.status === 'UNKNOWN').length;
 
       let overallState = 'PASS';
-      let summary = 'Todas las capas evaluables superaron los controles del perfil sin anomalías.';
+      let summary = this._tr('Todas las capas evaluables superaron los controles del perfil sin anomalías.', 'All evaluable layers passed profile checks without anomalies.');
 
       if (integrity.channelCount < 4) {
         overallState = 'NOT EVALUABLE';
-        summary = 'No existen suficientes muestras válidas para evaluar científicamente la observación.';
+        summary = this._tr('No existen suficientes muestras válidas para evaluar científicamente la observación.', 'Not enough valid samples to scientifically evaluate the observation.');
       } else if (blockingCount > 0) {
         overallState = 'FAIL';
-        summary = `Se detectaron ${blockingCount} hallazgo(s) bloqueante(s). No utilizar para análisis científico sin resolver el origen.`;
+        summary = this._tr(`Se detectaron ${blockingCount} hallazgo(s) bloqueante(s). No utilizar para análisis científico sin resolver el origen.`, `Detected ${blockingCount} blocking finding(s). Do not use for scientific analysis without resolving the root cause.`);
       } else if (localizedCount > 0 && qualityReport.usablePercentage >= 50.0) {
         overallState = 'PARTIALLY USABLE';
-        summary = `Existen anomalías localizadas (${localizedCount}); ${qualityReport.usableChannelCount} de ${integrity.channelCount} canales (${qualityReport.usablePercentage.toFixed(1)} %) permanecen utilizables aplicando máscara.`;
+        summary = this._tr(`Existen anomalías localizadas (${localizedCount}); ${qualityReport.usableChannelCount} de ${integrity.channelCount} canales (${qualityReport.usablePercentage.toFixed(1)} %) permanecen utilizables aplicando máscara.`, `Localized anomalies present (${localizedCount}); ${qualityReport.usableChannelCount} of ${integrity.channelCount} channels (${qualityReport.usablePercentage.toFixed(1)} %) remain usable with masking.`);
       } else if (warningCount > 0 || unknownLayerCount > 0) {
         overallState = 'PASS WITH WARNINGS';
         summary = unknownLayerCount > 0
-          ? `Sin errores bloqueantes, pero ${unknownLayerCount} capa(s) presentan metadatos UNKNOWN que restringen el alcance científico.`
-          : `Sin errores bloqueantes; revisar ${warningCount} advertencia(s) antes de la reducción.`;
+          ? this._tr(`Sin errores bloqueantes, pero ${unknownLayerCount} capa(s) presentan metadatos UNKNOWN que restringen el alcance científico.`, `No blocking errors, but ${unknownLayerCount} layer(s) contain UNKNOWN metadata restricting scientific scope.`)
+          : this._tr(`Sin errores bloqueantes; revisar ${warningCount} advertencia(s) antes de la reducción.`, `No blocking errors; review ${warningCount} warning(s) before reduction.`);
       }
 
       return {

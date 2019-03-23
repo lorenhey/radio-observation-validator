@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>radio-observation-validator — Inspector metrológico de radioastronomía</title>
-  <meta name="description" content="Inspector técnico para validar integridad de archivo, metadatos, tiempo, grilla espectral, hardware y RFI en observaciones radioastronómicas single-dish antes del análisis científico.">
+  <meta name="description" content="Inspector técnico y metrológico para observaciones radioastronómicas single-dish (integridad, metadatos, tiempo, grilla espectral, hardware y RFI). / Technical metrology inspector for single-dish radio astronomy observations (integrity, metadata, time, spectral grid, hardware, and RFI).">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <script>
     (function () {
@@ -12,6 +12,10 @@
         var saved = localStorage.getItem('rov-theme');
         var theme = (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system';
         document.documentElement.dataset.theme = theme;
+        var savedLang = localStorage.getItem('rov-lang');
+        if (savedLang === 'es' || savedLang === 'en') {
+          document.documentElement.lang = savedLang;
+        }
       } catch (e) {
         document.documentElement.dataset.theme = 'system';
       }
@@ -24,80 +28,84 @@
   <header class="site-header">
     <div class="header-inner">
       <div class="header-title-block">
-        <h1>radio-observation-validator <span class="header-ver">v2.0.0</span></h1>
-        <p class="header-lead">Inspector técnico y metrológico para observaciones radioastronómicas single-dish</p>
+        <h1>radio-observation-validator <span class="header-ver">v0.8.0</span></h1>
+        <p class="header-lead" data-i18n="header_lead">Inspector técnico y metrológico para observaciones radioastronómicas single-dish</p>
       </div>
       <div class="header-actions">
-        <div class="theme-toggle" role="group" aria-label="Tema de interfaz">
-          <button type="button" class="theme-btn" data-theme-choice="system" aria-pressed="true">Sistema</button>
-          <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
-          <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+        <div class="lang-toggle" role="group" aria-label="Idioma de interfaz" data-i18n-aria="aria_lang">
+          <button type="button" class="lang-btn" data-lang-choice="es" aria-pressed="true">ES</button>
+          <button type="button" class="lang-btn" data-lang-choice="en" aria-pressed="false">EN</button>
         </div>
-        <button id="btnExportReport" type="button" class="btn">Exportar manifiesto JSON</button>
-        <button id="btnExportCSV" type="button" class="btn btn-accent">Exportar máscara CSV</button>
+        <div class="theme-toggle" role="group" aria-label="Tema de interfaz" data-i18n-aria="aria_theme">
+          <button type="button" class="theme-btn" data-theme-choice="system" aria-pressed="true" data-i18n="theme_system">Sistema</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false" data-i18n="theme_dark">Oscuro</button>
+          <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false" data-i18n="theme_light">Claro</button>
+        </div>
+        <button id="btnExportReport" type="button" class="btn" data-i18n="btn_export_json">Exportar manifiesto JSON</button>
+        <button id="btnExportCSV" type="button" class="btn btn-accent" data-i18n="btn_export_csv">Exportar máscara CSV</button>
       </div>
     </div>
   </header>
 
   <div class="workspace">
 
-    <aside class="sidebar" aria-label="Controles de observación y estado por capa">
+    <aside class="sidebar" aria-label="Controles de observación y estado por capa" data-i18n-aria="aria_sidebar">
 
       <section class="side-block">
-        <h2>Observación</h2>
+        <h2 data-i18n="side_obs">Observación</h2>
         <div class="field">
-          <label for="catalogSelect">Caso de referencia</label>
+          <label for="catalogSelect" data-i18n="label_catalog">Caso de referencia</label>
           <select id="catalogSelect" class="ctrl"></select>
         </div>
         <div class="side-inline-actions">
-          <button id="btnResetObs" type="button" class="btn btn-small">Restaurar caso</button>
+          <button id="btnResetObs" type="button" class="btn btn-small" data-i18n="btn_reset">Restaurar caso</button>
         </div>
       </section>
 
       <section class="side-block">
-        <h2>Cargar archivo local</h2>
+        <h2 data-i18n="side_upload">Cargar archivo local</h2>
         <div class="dropzone" id="fileDropzone">
-          <p class="dropzone-label">Arrastre un CSV, TSV o JSON o elija desde disco:</p>
-          <label for="fileInput" class="btn btn-small file-trigger">Elegir archivo…</label>
+          <p class="dropzone-label" data-i18n="dropzone_label">Arrastre un CSV, TSV o JSON o elija desde disco:</p>
+          <label for="fileInput" class="btn btn-small file-trigger" data-i18n="btn_choose_file">Elegir archivo…</label>
           <input type="file" id="fileInput" accept=".csv,.tsv,.txt,.json" class="sr-only">
-          <p class="field-hint">Procesamiento local en navegador. Para FITS/SDFITS utilice la CLI <code>rov validate</code>.</p>
+          <p class="field-hint" data-i18n-html="upload_hint">Procesamiento local en navegador. Para FITS/SDFITS utilice la CLI <code>rov validate</code>.</p>
           <p id="uploadStatus" class="upload-status" aria-live="polite"></p>
         </div>
       </section>
 
       <section class="side-block">
-        <h2>Parámetro de perfil RFI</h2>
+        <h2 data-i18n="side_rfi">Parámetro de perfil RFI</h2>
         <div class="field">
           <div class="label-row">
-            <label for="sigmaSlider">Umbral sobre base local (k·σ<sub>rob</sub>)</label>
+            <label for="sigmaSlider" data-i18n-html="label_sigma">Umbral sobre base local (k·σ<sub>rob</sub>)</label>
             <output id="sigmaVal" for="sigmaSlider" class="mono-val">4.0 σ</output>
           </div>
           <input type="range" id="sigmaSlider" min="2.0" max="8.0" step="0.1" value="4.0" class="range-ctrl">
-          <p class="field-hint">Se evalúa el residuo respecto de mediana móvil local para no marcar líneas astronómicas anchas como RFI.</p>
+          <p class="field-hint" data-i18n="sigma_hint">Se evalúa el residuo respecto de mediana móvil local para no marcar líneas astronómicas anchas como RFI.</p>
         </div>
       </section>
 
       <section class="side-block">
-        <h2>Estado por capa</h2>
+        <h2 data-i18n="side_layers">Estado por capa</h2>
         <table class="layer-table">
           <thead>
             <tr>
-              <th scope="col">Capa</th>
-              <th scope="col" class="col-status">Estado</th>
+              <th scope="col" data-i18n="th_layer">Capa</th>
+              <th scope="col" class="col-status" data-i18n="th_status">Estado</th>
             </tr>
           </thead>
           <tbody id="layerMatrixBody"></tbody>
         </table>
       </section>
 
-      <nav class="side-block side-nav" aria-label="Secciones de la hoja de inspección">
-        <h2>Secciones</h2>
+      <nav class="side-block side-nav" aria-label="Secciones de la hoja de inspección" data-i18n-aria="aria_sections">
+        <h2 data-i18n="side_sections">Secciones</h2>
         <ul>
-          <li><a href="#sec-dictamen">1. Dictamen y estadísticas</a></li>
-          <li><a href="#sec-perfil">2. Perfil espectral y tiempo</a></li>
-          <li><a href="#sec-hallazgos">3. Hallazgos de auditoría</a></li>
-          <li><a href="#sec-cabecera">4. Cabecera y manifiesto</a></li>
-          <li><a href="#sec-cli">5. CLI Python y criterios</a></li>
+          <li><a href="#sec-dictamen" data-i18n="nav_1">1. Dictamen y estadísticas</a></li>
+          <li><a href="#sec-perfil" data-i18n="nav_2">2. Perfil espectral y tiempo</a></li>
+          <li><a href="#sec-hallazgos" data-i18n="nav_3">3. Hallazgos de auditoría</a></li>
+          <li><a href="#sec-cabecera" data-i18n="nav_4">4. Cabecera y manifiesto</a></li>
+          <li><a href="#sec-cli" data-i18n="nav_5">5. CLI Python y criterios</a></li>
         </ul>
       </nav>
 
@@ -109,11 +117,11 @@
       <section id="sec-dictamen" class="panel">
         <div class="verdict-head">
           <div>
-            <h2 id="obsName" class="obs-title">Cargando observación…</h2>
+            <h2 id="obsName" class="obs-title" data-i18n="loading_obs">Cargando observación…</h2>
             <p id="obsDesc" class="obs-desc"></p>
           </div>
           <div class="verdict-box" aria-live="polite">
-            <span class="verdict-caption">Preparación científica</span>
+            <span class="verdict-caption" data-i18n="verdict_caption">Preparación científica</span>
             <span id="verdictState" class="state-label state-unknown">UNKNOWN</span>
           </div>
         </div>
@@ -123,27 +131,27 @@
           <table class="stats-table">
             <tbody>
               <tr>
-                <th scope="row">Hallazgos</th>
+                <th scope="row" data-i18n="stat_findings">Hallazgos</th>
                 <td id="statFindings" class="mono">—</td>
-                <th scope="row">Canales utilizables</th>
+                <th scope="row" data-i18n="stat_usable">Canales utilizables</th>
                 <td id="statUsable" class="mono">—</td>
               </tr>
               <tr>
-                <th scope="row">Dispersión robusta (σ<sub>rob</sub>)</th>
+                <th scope="row" data-i18n-html="stat_sigma">Dispersión robusta (σ<sub>rob</sub>)</th>
                 <td id="statSigma" class="mono">—</td>
-                <th scope="row">Exceso de curtosis (K)</th>
+                <th scope="row" data-i18n="stat_kurtosis">Exceso de curtosis (K)</th>
                 <td id="statKurtosis" class="mono">—</td>
               </tr>
               <tr>
-                <th scope="row">RFI estrecha marcada</th>
+                <th scope="row" data-i18n="stat_rfi">RFI estrecha marcada</th>
                 <td id="statRfi" class="mono">—</td>
-                <th scope="row">Integridad de hardware / datos</th>
+                <th scope="row" data-i18n="stat_hardware">Integridad de hardware / datos</th>
                 <td id="statHardware" class="mono">—</td>
               </tr>
               <tr>
-                <th scope="row">Grilla espectral</th>
+                <th scope="row" data-i18n="stat_grid">Grilla espectral</th>
                 <td id="statGrid" class="mono">—</td>
-                <th scope="row">Secuencia temporal</th>
+                <th scope="row" data-i18n="stat_time">Secuencia temporal</th>
                 <td id="statTime" class="mono">—</td>
               </tr>
             </tbody>
@@ -154,41 +162,41 @@
       <!-- 2. Spectral & Temporal Plotter -->
       <section id="sec-perfil" class="panel">
         <div class="section-head">
-          <h2>Inspección gráfica</h2>
+          <h2 data-i18n="plot_heading">Inspección gráfica</h2>
           <fieldset class="mode-switch">
-            <legend class="sr-only">Vista gráfica</legend>
+            <legend class="sr-only" data-i18n="plot_mode_legend">Vista gráfica</legend>
             <label class="radio-opt">
               <input type="radio" name="plotMode" value="spectrum" checked>
-              <span>Perfil espectral y máscara RFI</span>
+              <span data-i18n="plot_mode_spectrum">Perfil espectral y máscara RFI</span>
             </label>
             <label class="radio-opt">
               <input type="radio" name="plotMode" value="time">
-              <span>Intervalos temporales (Δt<sub>i</sub>)</span>
+              <span data-i18n-html="plot_mode_time">Intervalos temporales (Δt<sub>i</sub>)</span>
             </label>
           </fieldset>
         </div>
 
-        <div id="plotReadout" class="plot-readout mono" aria-live="polite">Inicializando gráfico…</div>
+        <div id="plotReadout" class="plot-readout mono" aria-live="polite" data-i18n="plot_init">Inicializando gráfico…</div>
         <div class="canvas-frame">
-          <canvas id="spectrumCanvas" class="spectrum-canvas" aria-label="Gráfico de inspección espectral y temporal"></canvas>
+          <canvas id="spectrumCanvas" class="spectrum-canvas" aria-label="Gráfico de inspección espectral y temporal" data-i18n-aria="aria_canvas"></canvas>
         </div>
 
         <div id="legendSpectrum" class="plot-legend">
-          <span><i class="swatch sw-curve"></i>Espectro observado</span>
-          <span><i class="swatch sw-base"></i>Mediana móvil local</span>
-          <span><i class="swatch sw-thresh"></i>Umbral base + k·σ<sub>rob</sub></span>
-          <span><i class="swatch sw-rest"></i>Frecuencia de reposo ν<sub>0</sub></span>
-          <span><i class="swatch sw-rfi"></i>RFI marcada</span>
-          <span><i class="swatch sw-sat"></i>Saturación ADC</span>
-          <span><i class="swatch sw-dead"></i>Canal muerto</span>
+          <span><i class="swatch sw-curve"></i><span data-i18n="leg_observed">Espectro observado</span></span>
+          <span><i class="swatch sw-base"></i><span data-i18n="leg_baseline">Mediana móvil local</span></span>
+          <span><i class="swatch sw-thresh"></i><span data-i18n-html="leg_thresh">Umbral base + k·σ<sub>rob</sub></span></span>
+          <span><i class="swatch sw-rest"></i><span data-i18n-html="leg_rest">Frecuencia de reposo ν<sub>0</sub></span></span>
+          <span><i class="swatch sw-rfi"></i><span data-i18n="leg_rfi">RFI marcada</span></span>
+          <span><i class="swatch sw-sat"></i><span data-i18n="leg_sat">Saturación ADC</span></span>
+          <span><i class="swatch sw-dead"></i><span data-i18n="leg_dead">Canal muerto</span></span>
         </div>
 
         <div id="legendTime" class="plot-legend" hidden>
-          <span><i class="swatch sw-curve"></i>Intervalo nominal Δt<sub>i</sub></span>
-          <span><i class="swatch sw-base"></i>Mediana Δt</span>
-          <span><i class="swatch sw-thresh"></i>Límite hueco (1.5 × Δt<sub>med</sub>)</span>
-          <span><i class="swatch sw-rfi"></i>Hueco temporal</span>
-          <span><i class="swatch sw-sat"></i>Retroceso / duplicado</span>
+          <span><i class="swatch sw-curve"></i><span data-i18n-html="leg_dt">Intervalo nominal Δt<sub>i</sub></span></span>
+          <span><i class="swatch sw-base"></i><span data-i18n="leg_dt_med">Mediana Δt</span></span>
+          <span><i class="swatch sw-thresh"></i><span data-i18n-html="leg_dt_lim">Límite hueco (1.5 × Δt<sub>med</sub>)</span></span>
+          <span><i class="swatch sw-rfi"></i><span data-i18n="leg_dt_gap">Hueco temporal</span></span>
+          <span><i class="swatch sw-sat"></i><span data-i18n="leg_dt_back">Retroceso / duplicado</span></span>
         </div>
       </section>
 
@@ -196,14 +204,14 @@
       <section id="sec-hallazgos" class="panel">
         <div class="section-head">
           <div>
-            <h2>Hallazgos de auditoría</h2>
+            <h2 data-i18n="findings_heading">Hallazgos de auditoría</h2>
             <p id="findingsCount" class="section-note"></p>
           </div>
           <div class="filter-bar">
             <div class="filter-item">
-              <label for="categoryFilter">Categoría</label>
+              <label for="categoryFilter" data-i18n="filter_cat">Categoría</label>
               <select id="categoryFilter" class="ctrl ctrl-compact">
-                <option value="ALL">Todas</option>
+                <option value="ALL" data-i18n="opt_all">Todas</option>
                 <option value="FILE">FILE</option>
                 <option value="DATA">DATA</option>
                 <option value="METADATA">METADATA</option>
@@ -217,18 +225,18 @@
               </select>
             </div>
             <div class="filter-item">
-              <label for="severityFilter">Severidad</label>
+              <label for="severityFilter" data-i18n="filter_sev">Severidad</label>
               <select id="severityFilter" class="ctrl ctrl-compact">
-                <option value="ALL">Todas</option>
+                <option value="ALL" data-i18n="opt_all">Todas</option>
                 <option value="ERROR">ERROR</option>
                 <option value="WARNING">WARNING</option>
                 <option value="INFO">INFO</option>
               </select>
             </div>
             <div class="filter-item">
-              <label for="typeFilter">Evidencia</label>
+              <label for="typeFilter" data-i18n="filter_type">Evidencia</label>
               <select id="typeFilter" class="ctrl ctrl-compact">
-                <option value="ALL">Todas</option>
+                <option value="ALL" data-i18n="opt_all">Todas</option>
                 <option value="OBSERVED">OBSERVED</option>
                 <option value="DERIVED">DERIVED</option>
                 <option value="RULE_RESULT">RULE_RESULT</option>
@@ -242,12 +250,12 @@
           <table class="findings-table">
             <thead>
               <tr>
-                <th scope="col">Severidad</th>
-                <th scope="col">Evidencia</th>
-                <th scope="col">Impacto</th>
-                <th scope="col">Categoría</th>
-                <th scope="col">Hallazgo</th>
-                <th scope="col">Fundamento metrológico</th>
+                <th scope="col" data-i18n="th_sev">Severidad</th>
+                <th scope="col" data-i18n="th_type">Evidencia</th>
+                <th scope="col" data-i18n="th_impact">Impacto</th>
+                <th scope="col" data-i18n="th_cat">Categoría</th>
+                <th scope="col" data-i18n="th_finding">Hallazgo</th>
+                <th scope="col" data-i18n="th_rationale">Fundamento metrológico</th>
               </tr>
             </thead>
             <tbody id="findingsTableBody"></tbody>
@@ -259,44 +267,44 @@
       <section id="sec-cabecera" class="panel">
         <div class="section-head">
           <div>
-            <h2>Auditoría de cabecera y sensibilidad de reglas</h2>
-            <p class="section-note">Los campos editables permiten verificar cómo responden las reglas metrológicas ante valores faltantes (<code>UNKNOWN</code>), fuera de dominio o inconsistentes.</p>
+            <h2 data-i18n="meta_heading">Auditoría de cabecera y sensibilidad de reglas</h2>
+            <p class="section-note" data-i18n-html="meta_note">Los campos editables permiten verificar cómo responden las reglas metrológicas ante valores faltantes (<code>UNKNOWN</code>), fuera de dominio o inconsistentes.</p>
           </div>
         </div>
 
         <fieldset class="meta-fieldset">
-          <legend>Identificación, apuntamiento y unidades declaradas</legend>
+          <legend data-i18n="meta_legend">Identificación, apuntamiento y unidades declaradas</legend>
           <div class="meta-grid">
             <div class="field">
               <label for="metaObsId">OBS_ID</label>
               <input type="text" id="metaObsId" class="ctrl mono" readonly>
             </div>
             <div class="field">
-              <label for="metaTelescope">Telescopio</label>
+              <label for="metaTelescope" data-i18n="meta_telescope">Telescopio</label>
               <input type="text" id="metaTelescope" class="ctrl" readonly>
             </div>
             <div class="field">
-              <label for="metaReceiver">Receptor</label>
+              <label for="metaReceiver" data-i18n="meta_receiver">Receptor</label>
               <input type="text" id="metaReceiver" class="ctrl" readonly>
             </div>
             <div class="field">
-              <label for="metaElevation">Elevación local (°)</label>
+              <label for="metaElevation" data-i18n="meta_elevation">Elevación local (°)</label>
               <input type="number" id="metaElevation" class="ctrl mono" step="0.5">
             </div>
             <div class="field">
-              <label for="metaRa">Ascensión Recta RA (°)</label>
+              <label for="metaRa" data-i18n="meta_ra">Ascensión Recta RA (°)</label>
               <input type="number" id="metaRa" class="ctrl mono" step="0.1">
             </div>
             <div class="field">
-              <label for="metaDec">Declinación Dec (°)</label>
+              <label for="metaDec" data-i18n="meta_dec">Declinación Dec (°)</label>
               <input type="number" id="metaDec" class="ctrl mono" step="0.1">
             </div>
             <div class="field">
-              <label for="metaIntTime">Integración τ (s)</label>
+              <label for="metaIntTime" data-i18n="meta_int_time">Integración τ (s)</label>
               <input type="number" id="metaIntTime" class="ctrl mono" step="0.1">
             </div>
             <div class="field">
-              <label for="metaFrame">Marco espectral</label>
+              <label for="metaFrame" data-i18n="meta_frame">Marco espectral</label>
               <select id="metaFrame" class="ctrl mono">
                 <option value="UNKNOWN">UNKNOWN</option>
                 <option value="TOPOCENT">TOPOCENT</option>
@@ -308,7 +316,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="metaTimeScale">Escala temporal</label>
+              <label for="metaTimeScale" data-i18n="meta_time_scale">Escala temporal</label>
               <select id="metaTimeScale" class="ctrl mono">
                 <option value="UNKNOWN">UNKNOWN</option>
                 <option value="UTC">UTC</option>
@@ -318,7 +326,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="metaIntensityUnit">Unidad de intensidad</label>
+              <label for="metaIntensityUnit" data-i18n="meta_intensity_unit">Unidad de intensidad</label>
               <select id="metaIntensityUnit" class="ctrl mono">
                 <option value="UNKNOWN">UNKNOWN</option>
                 <option value="K">K</option>
@@ -329,7 +337,7 @@
               </select>
             </div>
             <div class="field">
-              <label for="metaCalStatus">Nivel de calibración</label>
+              <label for="metaCalStatus" data-i18n="meta_cal_status">Nivel de calibración</label>
               <select id="metaCalStatus" class="ctrl mono">
                 <option value="UNKNOWN">UNKNOWN</option>
                 <option value="RAW_COUNTS">RAW_COUNTS</option>
@@ -343,18 +351,18 @@
         </fieldset>
 
         <details class="manifest-details">
-          <summary>Ver manifiesto de observación completo (JSON)</summary>
+          <summary data-i18n="manifest_summary">Ver manifiesto de observación completo (JSON)</summary>
           <pre id="metadataJsonPreview" class="json-pre"></pre>
         </details>
       </section>
 
       <!-- 5. Python CLI & Metrology Reference -->
       <section id="sec-cli" class="panel doc-section">
-        <h2>Uso de la herramienta CLI en Python y criterios de evaluación</h2>
+        <h2 data-i18n="cli_heading">Uso de la herramienta CLI en Python y criterios de evaluación</h2>
 
-        <p>El inspector web opera exclusivamente en el navegador sobre tablas CSV/TSV y archivos JSON. Para validar archivos <strong>FITS / SDFITS</strong> reales (con verificación de HDUs, tablas binarias y hashes SHA-256) utilice el paquete Python <code>radio-observation-validator</code>:</p>
+        <p data-i18n-html="cli_intro">El inspector web opera exclusivamente en el navegador sobre tablas CSV/TSV y archivos JSON. Para validar archivos <strong>FITS / SDFITS</strong> reales (con verificación de HDUs, tablas binarias y hashes SHA-256) utilice el paquete Python <code>radio-observation-validator</code>:</p>
 
-        <pre class="code-block"><code>pip install radio-observation-validator
+        <pre class="code-block"><code data-i18n="cli_snippet">pip install radio-observation-validator
 
 # Auditar una observación SDFITS, FITS o CSV
 rov validate observacion.sdfits
@@ -362,16 +370,16 @@ rov validate observacion.sdfits
 # Ejecutar demostración con fallos sintéticos controlados (hueco temporal y canales muertos)
 rov demo</code></pre>
 
-        <h3>Criterios metrológicos aplicados</h3>
+        <h3 data-i18n="criteria_heading">Criterios metrológicos aplicados</h3>
         <dl class="criteria-list">
-          <dt>Residuo sobre mediana móvil local y dispersión robusta (σ<sub>rob</sub>)</dt>
-          <dd>Para cada canal <em>i</em> se estima una línea base local <em>b<sub>i</sub></em> mediante mediana móvil sobre una ventana impar acotada de canales finitos no nulos. Sobre el residuo <em>r<sub>i</sub> = y<sub>i</sub> − b<sub>i</sub></em> se calcula MAD = median(|<em>r<sub>i</sub></em> − median(<em>r</em>)|) y σ<sub>rob</sub> = 1.4826 × MAD. Un canal se marca como candidato a RFI estrecha cuando <em>r<sub>i</sub></em> &gt; <em>k</em> · σ<sub>rob</sub>. Este enfoque evita marcar erróneamente líneas espectrales astronómicas anchas (como H I 21 cm) como interferencia.</dd>
+          <dt data-i18n-html="crit_1_dt">Residuo sobre mediana móvil local y dispersión robusta (σ<sub>rob</sub>)</dt>
+          <dd data-i18n-html="crit_1_dd">Para cada canal <em>i</em> se estima una línea base local <em>b<sub>i</sub></em> mediante mediana móvil sobre una ventana impar acotada de canales finitos no nulos. Sobre el residuo <em>r<sub>i</sub> = y<sub>i</sub> − b<sub>i</sub></em> se calcula MAD = median(|<em>r<sub>i</sub></em> − median(<em>r</em>)|) y σ<sub>rob</sub> = 1.4826 × MAD. Un canal se marca como candidato a RFI estrecha cuando <em>r<sub>i</sub></em> &gt; <em>k</em> · σ<sub>rob</sub>. Este enfoque evita marcar erróneamente líneas espectrales astronómicas anchas (como H I 21 cm) como interferencia.</dd>
 
-          <dt>Exceso de curtosis de residuos (K)</dt>
-          <dd>Se computa <em>K = M<sub>4</sub> / M<sub>2</sub><sup>2</sup> − 3</em> sobre los residuos espectrales. Para ruido térmico gaussiano ideal <em>K ≈ 0</em>; valores <em>K &gt; 4.0</em> indican colas pesadas compatibles con portadoras impulsivas o recortes no lineales.</dd>
+          <dt data-i18n="crit_2_dt">Exceso de curtosis de residuos (K)</dt>
+          <dd data-i18n-html="crit_2_dd">Se computa <em>K = M<sub>4</sub> / M<sub>2</sub><sup>2</sup> − 3</em> sobre los residuos espectrales. Para ruido térmico gaussiano ideal <em>K ≈ 0</em>; valores <em>K &gt; 4.0</em> indican colas pesadas compatibles con portadoras impulsivas o recortes no lineales.</dd>
 
-          <dt>Estados sin puntaje porcentual arbitrario</dt>
-          <dd>El dictamen separa validez de archivo, integridad de datos, metadatos, instrumento, tiempo, grilla espectral, calibración y RFI en estados discretos: <code>PASS</code>, <code>PASS WITH WARNINGS</code>, <code>PARTIALLY USABLE</code>, <code>FAIL</code>, <code>UNKNOWN</code> y <code>NOT EVALUABLE</code>. Si un metadato falta (marco espectral, unidad o escala temporal), se informa explícitamente como <code>UNKNOWN</code> sin sustituirlo.</dd>
+          <dt data-i18n="crit_3_dt">Estados sin puntaje porcentual arbitrario</dt>
+          <dd data-i18n-html="crit_3_dd">El dictamen separa validez de archivo, integridad de datos, metadatos, instrumento, tiempo, grilla espectral, calibración y RFI en estados discretos: <code>PASS</code>, <code>PASS WITH WARNINGS</code>, <code>PARTIALLY USABLE</code>, <code>FAIL</code>, <code>UNKNOWN</code> y <code>NOT EVALUABLE</code>. Si un metadato falta (marco espectral, unidad o escala temporal), se informa explícitamente como <code>UNKNOWN</code> sin sustituirlo.</dd>
         </dl>
       </section>
 
@@ -380,14 +388,14 @@ rov demo</code></pre>
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <p>
+      <p data-i18n-html="footer_license">
         <strong>radio-observation-validator</strong> · Código fuente y documentación propia dedicados al dominio público bajo
         <a href="https://creativecommons.org/publicdomain/zero/1.0/" target="_blank" rel="noopener">CC0 1.0 Universal</a>
         (<a href="LICENSE">texto legal en LICENSE</a>).
         Las dependencias externas de Python (Astropy, NumPy, SciPy, Pandas, Pydantic, PySide6, pyqtgraph, Typer, Rich) conservan sus licencias originales.
       </p>
       <p class="footer-links">
-        <a href="https://github.com/lorenhey/radio-observation-validator" target="_blank" rel="noopener">Repositorio GitHub</a>
+        <a href="https://github.com/lorenhey/radio-observation-validator" target="_blank" rel="noopener" data-i18n="footer_repo">Repositorio GitHub</a>
         <span>·</span>
         <a href="https://github.com/lorenhey" target="_blank" rel="noopener">@lorenhey</a>
       </p>

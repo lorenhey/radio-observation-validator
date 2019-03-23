@@ -1,7 +1,7 @@
 [project]
 name = "radio-observation-validator"
-version = "2.0.0"
-description = "Technical and metrological validator for single-dish radio astronomy observations (metadata, time, spectral grid, hardware anomalies and RFI)."
+version = "0.8.0"
+description = "Validador de observaciones radioastronómicas single-dish (SDFITS, FITS, CSV). / Validator for single-dish radio astronomy observations (SDFITS, FITS, CSV)."
 readme = "README.md"
 license = { file = "LICENSE" }
 classifiers = [
