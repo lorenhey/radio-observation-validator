@@ -1,7 +1,7 @@
 [project]
 name = "radio-observation-validator"
-version = "0.1.0"
-description = "Add your description here"
+version = "2.0.0"
+description = "A scientific radio astronomy observation validator, metadata auditor, RFI detector and QA workbench."
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -15,6 +15,7 @@ dependencies = [
     "scipy>=1.18.1",
     "typer>=0.27.2",
 ]
+
 
 [project.scripts]
 radio-observation-validator = "radio_observation_validator.cli.main:run"
