@@ -1,8 +1,16 @@
 [project]
 name = "radio-observation-validator"
 version = "2.0.0"
-description = "A scientific radio astronomy observation validator, metadata auditor, RFI detector and QA workbench."
+description = "Technical and metrological validator for single-dish radio astronomy observations (metadata, time, spectral grid, hardware anomalies and RFI)."
 readme = "README.md"
+license = { file = "LICENSE" }
+classifiers = [
+    "License :: CC0 1.0 Universal (CC0 1.0) Public Domain Dedication",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Astronomy",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.12",
+]
 requires-python = ">=3.12"
 dependencies = [
     "astropy>=8.0.1",
