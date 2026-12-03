@@ -6,6 +6,17 @@
   <title>radio-observation-validator — Inspector metrológico de radioastronomía</title>
   <meta name="description" content="Inspector técnico para validar integridad de archivo, metadatos, tiempo, grilla espectral, hardware y RFI en observaciones radioastronómicas single-dish antes del análisis científico.">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <script>
+    (function () {
+      try {
+        var saved = localStorage.getItem('rov-theme');
+        var theme = (saved === 'light' || saved === 'dark' || saved === 'system') ? saved : 'system';
+        document.documentElement.dataset.theme = theme;
+      } catch (e) {
+        document.documentElement.dataset.theme = 'system';
+      }
+    })();
+  </script>
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -17,6 +28,11 @@
         <p class="header-lead">Inspector técnico y metrológico para observaciones radioastronómicas single-dish</p>
       </div>
       <div class="header-actions">
+        <div class="theme-toggle" role="group" aria-label="Tema de interfaz">
+          <button type="button" class="theme-btn" data-theme-choice="system" aria-pressed="true">Sistema</button>
+          <button type="button" class="theme-btn" data-theme-choice="dark" aria-pressed="false">Oscuro</button>
+          <button type="button" class="theme-btn" data-theme-choice="light" aria-pressed="false">Claro</button>
+        </div>
         <button id="btnExportReport" type="button" class="btn">Exportar manifiesto JSON</button>
         <button id="btnExportCSV" type="button" class="btn btn-accent">Exportar máscara CSV</button>
       </div>

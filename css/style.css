@@ -1,39 +1,187 @@
 /*
- * radio-observation-validator — Observatory Inspection Sheet Stylesheet
- * Warm archival paper palette, ink typography, tabular precision, zero external dependencies.
+ * radio-observation-validator — Technical Observatory Stylesheet
+ * Classic neutral white (light) and classic neutral black (dark),
+ * with system-default theme support (Sistema / Oscuro / Claro).
  */
 
 :root {
-  --paper: #f4f1ea;
-  --sheet: #fcfbf7;
-  --sheet-alt: #f7f4ec;
-  --band-bg: #1b2a38;
-  --band-fg: #f4f1ea;
-  --band-muted: #c2ccd4;
+  color-scheme: light;
 
-  --ink: #1c1b18;
-  --ink-secondary: #4e4a41;
-  --ink-muted: #6e685d;
+  --bg: #f2f2f2;
+  --surface: #ffffff;
+  --surface-alt: #f5f5f5;
+  --surface-code: #efefef;
+  --input-bg: #ffffff;
+  --row-alt: #f9f9f9;
 
-  --rule: #d0c9ba;
-  --rule-strong: #9e9585;
+  --header-bg: #111111;
+  --header-fg: #ffffff;
+  --header-muted: #cccccc;
+  --header-border: #000000;
+  --footer-bg: #eaeaea;
 
-  --accent: #1b4965;
-  --accent-hover: #13354a;
-  --copper: #9a4e1c;
+  --ink: #111111;
+  --ink-secondary: #333333;
+  --ink-muted: #595959;
 
-  --ok-ink: #1c4c34;
-  --ok-border: #8aa796;
-  --warn-ink: #7d480a;
-  --warn-border: #c49e68;
-  --err-ink: #8f1d1d;
-  --err-border: #c58686;
-  --unk-ink: #4a4740;
-  --unk-border: #9c9588;
+  --rule: #cccccc;
+  --rule-soft: #e2e2e2;
+  --rule-strong: #767676;
+
+  --accent: #004080;
+  --accent-hover: #000000;
+  --focus-ring: #000000;
+
+  --ok-ink: #145a32;
+  --ok-border: #4d8a64;
+  --warn-ink: #b25000;
+  --warn-border: #cc7a29;
+  --err-ink: #a80000;
+  --err-border: #cc5555;
+  --unk-ink: #444444;
+  --unk-border: #888888;
+
+  /* Canvas 2D plot tokens */
+  --plot-bg: #ffffff;
+  --plot-frame: #666666;
+  --plot-grid: #e2e2e2;
+  --plot-ink: #111111;
+  --plot-muted: #555555;
+  --plot-curve: #111111;
+  --plot-base: #666666;
+  --plot-threshold: #b80000;
+  --plot-rest: #1a6633;
+  --plot-rfi-fill: rgba(204, 85, 0, 0.22);
+  --plot-rfi-stroke: #cc5500;
+  --plot-sat-fill: rgba(176, 0, 0, 0.24);
+  --plot-sat-stroke: #b00000;
+  --plot-dead-fill: rgba(115, 115, 115, 0.28);
+  --plot-dead-stroke: #737373;
+  --plot-crosshair: rgba(0, 0, 0, 0.42);
+  --plot-gap: #cc5500;
+  --plot-err: #b00000;
 
   --font-serif: "Palatino Linotype", "Book Antiqua", Palatino, Georgia, serif;
   --font-ui: "Trebuchet MS", Verdana, Helvetica, Arial, sans-serif;
   --font-mono: "Liberation Mono", "DejaVu Sans Mono", Consolas, "Courier New", monospace;
+}
+
+/* Explicit dark mode */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --bg: #000000;
+  --surface: #0d0d0d;
+  --surface-alt: #171717;
+  --surface-code: #161616;
+  --input-bg: #080808;
+  --row-alt: #131313;
+
+  --header-bg: #000000;
+  --header-fg: #f5f5f5;
+  --header-muted: #b3b3b3;
+  --header-border: #3a3a3a;
+  --footer-bg: #0a0a0a;
+
+  --ink: #f0f0f0;
+  --ink-secondary: #cccccc;
+  --ink-muted: #999999;
+
+  --rule: #303030;
+  --rule-soft: #222222;
+  --rule-strong: #5e5e5e;
+
+  --accent: #7ab3ef;
+  --accent-hover: #ffffff;
+  --focus-ring: #ffffff;
+
+  --ok-ink: #6fcf97;
+  --ok-border: #3a7a52;
+  --warn-ink: #f0b429;
+  --warn-border: #9e7418;
+  --err-ink: #f06a6a;
+  --err-border: #a33b3b;
+  --unk-ink: #b3b3b3;
+  --unk-border: #666666;
+
+  --plot-bg: #080808;
+  --plot-frame: #666666;
+  --plot-grid: #222222;
+  --plot-ink: #f0f0f0;
+  --plot-muted: #a6a6a6;
+  --plot-curve: #f0f0f0;
+  --plot-base: #9a9a9a;
+  --plot-threshold: #e65555;
+  --plot-rest: #68c284;
+  --plot-rfi-fill: rgba(240, 160, 40, 0.24);
+  --plot-rfi-stroke: #f0a028;
+  --plot-sat-fill: rgba(230, 85, 85, 0.28);
+  --plot-sat-stroke: #e65555;
+  --plot-dead-fill: rgba(150, 150, 150, 0.30);
+  --plot-dead-stroke: #969696;
+  --plot-crosshair: rgba(255, 255, 255, 0.45);
+  --plot-gap: #f0a028;
+  --plot-err: #e65555;
+}
+
+/* System mode following OS preference */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+
+    --bg: #000000;
+    --surface: #0d0d0d;
+    --surface-alt: #171717;
+    --surface-code: #161616;
+    --input-bg: #080808;
+    --row-alt: #131313;
+
+    --header-bg: #000000;
+    --header-fg: #f5f5f5;
+    --header-muted: #b3b3b3;
+    --header-border: #3a3a3a;
+    --footer-bg: #0a0a0a;
+
+    --ink: #f0f0f0;
+    --ink-secondary: #cccccc;
+    --ink-muted: #999999;
+
+    --rule: #303030;
+    --rule-soft: #222222;
+    --rule-strong: #5e5e5e;
+
+    --accent: #7ab3ef;
+    --accent-hover: #ffffff;
+    --focus-ring: #ffffff;
+
+    --ok-ink: #6fcf97;
+    --ok-border: #3a7a52;
+    --warn-ink: #f0b429;
+    --warn-border: #9e7418;
+    --err-ink: #f06a6a;
+    --err-border: #a33b3b;
+    --unk-ink: #b3b3b3;
+    --unk-border: #666666;
+
+    --plot-bg: #080808;
+    --plot-frame: #666666;
+    --plot-grid: #222222;
+    --plot-ink: #f0f0f0;
+    --plot-muted: #a6a6a6;
+    --plot-curve: #f0f0f0;
+    --plot-base: #9a9a9a;
+    --plot-threshold: #e65555;
+    --plot-rest: #68c284;
+    --plot-rfi-fill: rgba(240, 160, 40, 0.24);
+    --plot-rfi-stroke: #f0a028;
+    --plot-sat-fill: rgba(230, 85, 85, 0.28);
+    --plot-sat-stroke: #e65555;
+    --plot-dead-fill: rgba(150, 150, 150, 0.30);
+    --plot-dead-stroke: #969696;
+    --plot-crosshair: rgba(255, 255, 255, 0.45);
+    --plot-gap: #f0a028;
+    --plot-err: #e65555;
+  }
 }
 
 *,
@@ -49,7 +197,7 @@ html {
 
 body {
   margin: 0;
-  background-color: var(--paper);
+  background-color: var(--bg);
   color: var(--ink);
   font-family: var(--font-serif);
   line-height: 1.52;
@@ -62,7 +210,7 @@ a {
 }
 
 a:hover {
-  color: var(--copper);
+  color: var(--accent-hover);
 }
 
 code,
@@ -75,7 +223,7 @@ pre,
 
 code {
   font-size: 0.88em;
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   border: 1px solid var(--rule);
   padding: 0.05rem 0.3rem;
   white-space: nowrap;
@@ -94,11 +242,11 @@ pre code {
   white-space: nowrap;
 }
 
-/* Header band (static, archival header, no sticky blur) */
+/* Header band (static, classic monochrome) */
 .site-header {
-  background-color: var(--band-bg);
-  color: var(--band-fg);
-  border-bottom: 3px solid var(--copper);
+  background-color: var(--header-bg);
+  color: var(--header-fg);
+  border-bottom: 2px solid var(--header-border);
 }
 
 .header-inner {
@@ -106,7 +254,7 @@ pre code {
   margin: 0 auto;
   padding: 1rem 1.5rem;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.85rem 1.5rem;
@@ -118,14 +266,14 @@ pre code {
   font-size: 1.48rem;
   font-weight: 700;
   letter-spacing: 0.01em;
-  color: var(--band-fg);
+  color: var(--header-fg);
 }
 
 .header-ver {
   font-family: var(--font-mono);
   font-size: 0.82rem;
   font-weight: 400;
-  color: var(--band-muted);
+  color: var(--header-muted);
   margin-left: 0.45rem;
 }
 
@@ -133,13 +281,50 @@ pre code {
   margin: 0.18rem 0 0;
   font-family: var(--font-ui);
   font-size: 0.9rem;
-  color: var(--band-muted);
+  color: var(--header-muted);
 }
 
 .header-actions {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 0.55rem;
+}
+
+/* Theme toggle: Sistema / Oscuro / Claro */
+.theme-toggle {
+  display: inline-flex;
+  border: 1px solid #666666;
+  border-radius: 2px;
+  overflow: hidden;
+  margin-right: 0.25rem;
+}
+
+.theme-btn {
+  font-family: var(--font-ui);
+  font-size: 0.82rem;
+  line-height: 1.25;
+  padding: 0.42rem 0.68rem;
+  border: 0;
+  border-right: 1px solid #555555;
+  background: #1a1a1a;
+  color: #dcdcdc;
+  cursor: pointer;
+}
+
+.theme-btn:last-child {
+  border-right: 0;
+}
+
+.theme-btn:hover {
+  background: #2c2c2c;
+  color: #ffffff;
+}
+
+.theme-btn[aria-pressed="true"] {
+  background: #ffffff;
+  color: #000000;
+  font-weight: 700;
 }
 
 /* Buttons */
@@ -149,44 +334,53 @@ pre code {
   line-height: 1.25;
   padding: 0.45rem 0.85rem;
   border: 1px solid var(--rule-strong);
-  background: var(--sheet);
+  background: var(--surface);
   color: var(--ink);
   cursor: pointer;
   border-radius: 2px;
 }
 
 .btn:hover {
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   border-color: var(--ink);
 }
 
 .btn:focus-visible,
+.theme-btn:focus-visible,
 .ctrl:focus-visible,
 input:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--copper);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
 .site-header .btn {
-  background: #25384a;
-  color: var(--band-fg);
-  border-color: #54697d;
+  background: #1a1a1a;
+  color: #f5f5f5;
+  border-color: #666666;
 }
 
 .site-header .btn:hover {
-  background: #2f465c;
-  border-color: var(--band-fg);
+  background: #2b2b2b;
+  border-color: #ffffff;
 }
 
 .site-header .btn-accent {
-  background: var(--copper);
-  border-color: #b56530;
-  color: #ffffff;
+  background: #ffffff;
+  border-color: #ffffff;
+  color: #000000;
+  font-weight: 700;
 }
 
 .site-header .btn-accent:hover {
-  background: #803f15;
+  background: #e2e2e2;
+  border-color: #e2e2e2;
+}
+
+.site-header .btn:focus-visible,
+.site-header .theme-btn:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 1px;
 }
 
 .btn-small {
@@ -213,7 +407,7 @@ summary:focus-visible {
 }
 
 .side-block {
-  background: var(--sheet);
+  background: var(--surface);
   border: 1px solid var(--rule);
   padding: 0.85rem 0.95rem;
 }
@@ -225,7 +419,7 @@ summary:focus-visible {
   font-family: var(--font-ui);
   font-size: 0.92rem;
   font-weight: 700;
-  color: var(--band-bg);
+  color: var(--ink);
 }
 
 .field {
@@ -252,7 +446,7 @@ summary:focus-visible {
 .mono-val {
   font-size: 0.88rem;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--ink);
 }
 
 .ctrl {
@@ -261,13 +455,13 @@ summary:focus-visible {
   font-size: 0.88rem;
   padding: 0.38rem 0.5rem;
   color: var(--ink);
-  background: #ffffff;
+  background: var(--input-bg);
   border: 1px solid var(--rule-strong);
   border-radius: 2px;
 }
 
 .ctrl[readonly] {
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   color: var(--ink-secondary);
 }
 
@@ -280,7 +474,7 @@ summary:focus-visible {
 
 .range-ctrl {
   width: 100%;
-  accent-color: var(--accent);
+  accent-color: var(--ink);
   cursor: pointer;
 }
 
@@ -299,18 +493,18 @@ summary:focus-visible {
 /* File dropzone */
 .dropzone {
   border: 1px dashed var(--rule-strong);
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   padding: 0.65rem;
 }
 
 .dropzone:focus-within {
-  outline: 2px solid var(--copper);
+  outline: 2px solid var(--focus-ring);
   outline-offset: 1px;
 }
 
 .dropzone.dragover {
-  border-color: var(--copper);
-  background: #f2ebe0;
+  border-color: var(--ink);
+  background: var(--surface-code);
 }
 
 .dropzone-label {
@@ -345,7 +539,7 @@ summary:focus-visible {
 .layer-table th,
 .layer-table td {
   padding: 0.34rem 0.2rem;
-  border-bottom: 1px solid #e7e2d7;
+  border-bottom: 1px solid var(--rule-soft);
   text-align: left;
   vertical-align: middle;
 }
@@ -389,7 +583,7 @@ summary:focus-visible {
 }
 
 .panel {
-  background: var(--sheet);
+  background: var(--surface);
   border: 1px solid var(--rule);
   padding: 1.1rem 1.25rem;
 }
@@ -399,14 +593,14 @@ summary:focus-visible {
   font-family: var(--font-serif);
   font-size: 1.18rem;
   font-weight: 700;
-  color: var(--band-bg);
+  color: var(--ink);
 }
 
 .panel h3 {
   margin: 1.1rem 0 0.45rem;
   font-family: var(--font-serif);
   font-size: 1.02rem;
-  color: var(--band-bg);
+  color: var(--ink);
 }
 
 .section-head {
@@ -472,7 +666,7 @@ summary:focus-visible {
   color: var(--ink);
 }
 
-/* Sober typographic state labels (no pastel alert banners, no rounded-full pills) */
+/* Sober typographic state labels */
 .state-label {
   display: inline-block;
   font-family: var(--font-mono);
@@ -480,7 +674,7 @@ summary:focus-visible {
   font-weight: 700;
   padding: 0.28rem 0.65rem;
   border: 1.5px solid var(--unk-border);
-  background: #ffffff;
+  background: var(--surface);
   color: var(--unk-ink);
   white-space: nowrap;
 }
@@ -534,7 +728,7 @@ summary:focus-visible {
 .stats-table th,
 .stats-table td {
   padding: 0.45rem 0.65rem;
-  border: 1px solid #e2dcd0;
+  border: 1px solid var(--rule-soft);
   text-align: left;
   vertical-align: middle;
 }
@@ -543,7 +737,7 @@ summary:focus-visible {
   font-family: var(--font-ui);
   font-weight: 600;
   color: var(--ink-secondary);
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   width: 21%;
   white-space: nowrap;
 }
@@ -576,11 +770,11 @@ summary:focus-visible {
 }
 
 .radio-opt input {
-  accent-color: var(--accent);
+  accent-color: var(--ink);
 }
 
 .plot-readout {
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   border: 1px solid var(--rule);
   border-bottom: 0;
   padding: 0.36rem 0.65rem;
@@ -591,7 +785,7 @@ summary:focus-visible {
 
 .canvas-frame {
   border: 1px solid var(--rule);
-  background: #fdfcf9;
+  background: var(--plot-bg);
 }
 
 .spectrum-canvas {
@@ -629,38 +823,38 @@ summary:focus-visible {
 }
 
 .sw-curve {
-  border-bottom: 2px solid #1b4965;
+  border-bottom: 2px solid var(--plot-curve);
   height: 4px;
 }
 
 .sw-base {
-  border-bottom: 2px dashed #635e54;
+  border-bottom: 2px dashed var(--plot-base);
   height: 4px;
 }
 
 .sw-thresh {
-  border-bottom: 2px dashed #a62b22;
+  border-bottom: 2px dashed var(--plot-threshold);
   height: 4px;
 }
 
 .sw-rest {
-  border-bottom: 2px dotted #2d5a3c;
+  border-bottom: 2px dotted var(--plot-rest);
   height: 4px;
 }
 
 .sw-rfi {
-  background: rgba(176, 74, 24, 0.32);
-  border: 1px solid #b04a18;
+  background: var(--plot-rfi-fill);
+  border: 1px solid var(--plot-rfi-stroke);
 }
 
 .sw-sat {
-  background: rgba(143, 29, 29, 0.34);
-  border: 1px solid #8f1d1d;
+  background: var(--plot-sat-fill);
+  border: 1px solid var(--plot-sat-stroke);
 }
 
 .sw-dead {
-  background: rgba(110, 106, 98, 0.36);
-  border: 1px solid #6e6a62;
+  background: var(--plot-dead-fill);
+  border: 1px solid var(--plot-dead-stroke);
 }
 
 /* Findings Table */
@@ -687,7 +881,7 @@ summary:focus-visible {
 .findings-table th,
 .findings-table td {
   padding: 0.5rem 0.6rem;
-  border-bottom: 1px solid #e2dcd0;
+  border-bottom: 1px solid var(--rule-soft);
   text-align: left;
   vertical-align: top;
 }
@@ -697,13 +891,13 @@ summary:focus-visible {
   font-size: 0.82rem;
   font-weight: 700;
   color: var(--ink-secondary);
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
   border-bottom: 1px solid var(--rule-strong);
   white-space: nowrap;
 }
 
 .findings-table tbody tr:nth-child(even) {
-  background: #f9f7f2;
+  background: var(--row-alt);
 }
 
 .findings-table td.mono {
@@ -751,14 +945,14 @@ summary:focus-visible {
   border: 1px solid var(--rule);
   padding: 0.85rem 1rem 1rem;
   margin: 0;
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
 }
 
 .meta-fieldset legend {
   font-family: var(--font-ui);
   font-size: 0.86rem;
   font-weight: 700;
-  color: var(--band-bg);
+  color: var(--ink);
   padding: 0 0.4rem;
 }
 
@@ -771,7 +965,7 @@ summary:focus-visible {
 .manifest-details {
   margin-top: 0.95rem;
   border: 1px solid var(--rule);
-  background: var(--sheet-alt);
+  background: var(--surface-alt);
 }
 
 .manifest-details summary {
@@ -787,7 +981,7 @@ summary:focus-visible {
   margin: 0;
   padding: 0.85rem 1rem;
   border-top: 1px solid var(--rule);
-  background: #ffffff;
+  background: var(--input-bg);
   color: var(--ink);
   font-size: 0.8rem;
   line-height: 1.45;
@@ -804,8 +998,9 @@ summary:focus-visible {
 .code-block {
   margin: 0.7rem 0 1rem;
   padding: 0.75rem 0.95rem;
-  background: #f0ece2;
+  background: var(--surface-code);
   border: 1px solid var(--rule);
+  color: var(--ink);
   font-size: 0.84rem;
   line-height: 1.48;
   overflow-x: auto;
@@ -841,7 +1036,7 @@ summary:focus-visible {
 /* Footer */
 .site-footer {
   border-top: 1px solid var(--rule-strong);
-  background: #ebe6db;
+  background: var(--footer-bg);
   margin-top: 1rem;
 }
 
